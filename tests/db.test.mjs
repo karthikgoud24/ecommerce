@@ -87,6 +87,8 @@ test('merge once, exact ₹280, price snapshot, retry and cancellation replay', 
     p = { id: uuid(), items, saved: {} }
   for (let i = 0; i < 2; i++) assert.deepEqual((await call('merge', p, token)).cart, items)
   const b = await call('quote', input(), token)
+  assert.equal(b.items[0].name, fish.name)
+  assert.equal('te' in b.items[0], false)
   assert.deepEqual(
     [b.subtotal, b.prep, b.discount, b.delivery, b.tax, b.total],
     [24000, 3000, 2000, 3000, 0, 28000],

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ThemeToggle from '../../../lib/ThemeToggle.svelte'
   import { onMount } from 'svelte'
   let mounted = $state(false)
   onMount(() => {
@@ -51,7 +52,7 @@
     />{/key}
 {:else}
   <main class="smallPage login">
-    <img src="/fish.svg" alt="" width="68" />
+    <div class="between"><img src="/fish.svg" alt="" width="68" /><ThemeToggle /></div>
     <h1>Owner sign in</h1>
     <form
       class="panel stack"

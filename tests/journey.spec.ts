@@ -43,9 +43,9 @@ test('browse, cut, merge, address, ₹280, tracking, reorder, owner and reconcil
   expect(await res.text()).toContain('₹120')
   await ready(page, '/product/rohu')
   await scan(page)
-  await page.locator('.lang').click()
-  await expect(page.locator('h1')).toContainText('రోహు')
-  await page.locator('.lang').click()
+  await btn(page, 'Switch to dark mode').click()
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark')
+  await scan(page)
   await page.getByRole('button', { name: /Curry cut/ }).click()
   await btn(page, 'More').click()
   await page.getByRole('button', { name: /Add to cart/ }).click()
@@ -70,6 +70,7 @@ test('browse, cut, merge, address, ₹280, tracking, reorder, owner and reconcil
   await btn(page, 'Review order').click()
   await expect(page.getByText('₹280', { exact: true })).toBeVisible()
   await page.reload()
+  await expect(btn(page, 'Switch to light mode')).toBeVisible()
   await btn(page, 'Review order').click()
   await expect(page.getByText('₹280', { exact: true })).toBeVisible()
   await page.getByLabel(/I confirm these/).check()
@@ -78,6 +79,10 @@ test('browse, cut, merge, address, ₹280, tracking, reorder, owner and reconcil
   const ref = page.url().split('/').pop()!
   await page.locator('main').getByRole('link', { name: 'Receipt', exact: true }).click()
   await expect(page.getByText('₹280', { exact: true })).toBeVisible()
+  await page.emulateMedia({ media: 'print' })
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'light')
+  await page.emulateMedia({ media: 'screen' })
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark')
   await page.getByRole('button', { name: /Reorder/ }).click()
   await expect(page.locator('.cartLine')).toHaveCount(1)
   await expect(page.locator('.step')).toContainText('2')
@@ -87,7 +92,9 @@ test('browse, cut, merge, address, ₹280, tracking, reorder, owner and reconcil
   })
   expect(result.status()).toBe(403)
   await owner(page)
+  await btn(page, 'Switch to light mode').click()
   await page.goto('/admin/orders')
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'light')
   await page.locator('.orderRow').filter({ hasText: ref }).click()
   await expect(page.getByText('₹280', { exact: true })).toBeVisible()
   page.on('dialog', (d) => d.accept())
@@ -126,10 +133,15 @@ test('admin denied, secure headers, public metadata', async ({ page, request }) 
     JSON.parse((await page.locator('script[type="application/ld+json"]').textContent())!)[1].offers
       .price,
   ).toEqual('120.00')
-  expect(await (await request.get('/sitemap.xml')).text()).toContain('/te/product/rohu')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en-IN')
+  await expect(page.locator('link[hreflang]')).toHaveCount(0)
+  const sitemap = await (await request.get('/sitemap.xml')).text()
+  expect(sitemap).toContain('/product/rohu')
+  expect(sitemap).not.toContain('/te/')
+  expect((await request.get('/te')).status()).toBe(404)
   expect((await request.get('/missing')).status()).toBe(404)
 })
-test('public pages, sizes, keyboard and languages', async ({ page, browserName }, info) => {
+test('public pages, sizes, keyboard and themes', async ({ page, browserName }, info) => {
   const issues: string[] = []
   page.on('pageerror', (e) => issues.push(e.message))
   page.on('console', (e) => {
@@ -139,11 +151,16 @@ test('public pages, sizes, keyboard and languages', async ({ page, browserName }
   page.on('response', (r) => {
     if (r.status() >= 400) issues.push(r.url())
   })
-  for (const language of browserName === 'firefox' ? [''] : ['', '/te']) {
-    await ready(page, language || '/')
+  for (const theme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: theme })
+    await ready(page, '/')
+    await expect(page.locator('html')).toHaveCSS('color-scheme', theme)
+    await expect(
+      btn(page, theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'),
+    ).toBeVisible()
     for (const width of browserName === 'firefox' ? [390] : [320, 360, 390, 430, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 880 })
-      await page.screenshot({ path: info.outputPath((language ? 'te' : 'en') + '-' + width + '.png') })
+      await page.screenshot({ path: info.outputPath(theme + '-' + width + '.png') })
       expect.soft(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(width)
     }
     if (browserName !== 'chromium') continue
@@ -173,18 +190,40 @@ test('public pages, sizes, keyboard and languages', async ({ page, browserName }
       '/checkout',
       '/favourites',
     ]) {
-      await ready(page, language + path)
+      await ready(page, path)
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+      await expect(page.locator('body')).not.toContainText(/[\u0c00-\u0c7f]/)
       expect.soft(await page.evaluate(() => document.body.scrollWidth), path).toBeLessThanOrEqual(390)
       await page.screenshot({
-        path: info.outputPath((language ? 'te' : 'en') + path.replace(/[^a-z]/gi, '_') + '.png'),
+        path: info.outputPath(theme + path.replace(/[^a-z]/gi, '_') + '.png'),
       })
     }
   }
   expect(issues).toEqual([])
 })
+test('theme preference persists across reloads and owner sign-in', async ({ page, context }) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await ready(page, '/')
+  const root = page.locator('html')
+  await expect(root).toHaveCSS('color-scheme', 'dark')
+  await page.emulateMedia({ colorScheme: 'light' })
+  await expect(root).toHaveCSS('color-scheme', 'light')
+  await btn(page, 'Switch to dark mode').press('Enter')
+  await page.reload()
+  await expect(root).toHaveCSS('color-scheme', 'dark')
+  const other = await context.newPage()
+  await other.goto('/admin/login')
+  await btn(other, 'Switch to light mode').click()
+  await expect(root).toHaveCSS('color-scheme', 'light')
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.reload()
+  await expect(root).toHaveCSS('color-scheme', 'light')
+  await other.close()
+})
 test('admin pages and product operations', async ({ page, browserName }, info) => {
   test.skip(browserName !== 'chromium')
   await owner(page)
+  await btn(page, 'Switch to dark mode').click()
   for (const tab of [
     'today',
     'more',
@@ -200,17 +239,19 @@ test('admin pages and product operations', async ({ page, browserName }, info) =
   ]) {
     await page.goto('/admin/' + tab)
     await expect(page.locator('h1')).toContainText(tab)
+    await expect(btn(page, 'Switch to light mode')).toBeVisible()
+    await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark')
     expect.soft(await page.evaluate(() => document.body.scrollWidth), tab).toBeLessThanOrEqual(390)
     await page.screenshot({ path: info.outputPath('admin-' + tab + '.png') })
   }
   await btn(page, 'Add fish').click()
   const suffix = Date.now().toString()
   for (const [label, text] of [
-    ['English name', 'Browser fixture'],
-    ['Telugu name', 'నమూనా'],
+    ['Product name', 'Browser fixture'],
+
     ['URL slug', 'test-' + suffix],
     ['Description', 'Test only'],
-    ['Telugu description', 'నమూనా'],
+
     ['SKU', 'fish-' + suffix],
     ['Price in paise', '18000'],
   ])

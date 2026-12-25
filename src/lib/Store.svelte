@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ThemeToggle from './ThemeToggle.svelte'
   import { untrack } from 'svelte'
   import { preventDefault } from 'svelte/legacy'
 
@@ -43,9 +44,8 @@
     type Product,
     type Pack,
     type Bag,
-    type Named,
   } from './model'
-  import { explain } from './i18n'
+  import { explain } from './errors'
   import Personal from './Personal.svelte'
   import Meta from './Meta.svelte'
   interface Props {
@@ -53,30 +53,27 @@
   }
 
   const { data }: Props = $props()
-  const { db, route, slug, te, prefix, params, offline } = untrack(() => data)
+  const { db, route, slug, params, offline } = untrack(() => data)
   const { products, shop, zones } = db
-  const t = (a: string, b: string) => (te ? b : a)
-  const name = (a: Named) => t(a.name, a.te)
-  const l = (s: string) => label(s, te)
-  const url = (s = '') => prefix + (s ? '/' + s : prefix ? '' : '/')
+  const url = (s = '') => '/' + s
   const names: Record<string, string> = {
-    '': t('Home', 'హోమ్'),
-    shop: t('Shop', 'చేపలు'),
-    orders: t('Orders', 'ఆర్డర్లు'),
-    account: t('Account', 'ఖాతా'),
-    cart: t('Cart', 'కార్ట్'),
-    delivery: t('Delivery areas', 'డెలివరీ ప్రాంతాలు'),
-    help: t('Help', 'సహాయం'),
-    about: t('About us', 'మా గురించి'),
-    contact: t('Contact', 'సంప్రదించండి'),
-    policies: t('Policies', 'నియమాలు'),
-    login: t('Sign in', 'లాగిన్'),
-    checkout: t('Checkout', 'ఆర్డర్ వివరాలు'),
-    addresses: t('Saved addresses', 'చిరునామాలు'),
-    favourites: t('Favourites', 'ఇష్టమైనవి'),
-    profile: t('Profile', 'ప్రొఫైల్'),
-    confirmation: t('Order confirmed', 'ఆర్డర్ నిర్ధారించాం'),
-    receipt: t('Receipt', 'రసీదు'),
+    '': 'Home',
+    shop: 'Shop',
+    orders: 'Orders',
+    account: 'Account',
+    cart: 'Cart',
+    delivery: 'Delivery areas',
+    help: 'Help',
+    about: 'About us',
+    contact: 'Contact',
+    policies: 'Policies',
+    login: 'Sign in',
+    checkout: 'Checkout',
+    addresses: 'Saved addresses',
+    favourites: 'Favourites',
+    profile: 'Profile',
+    confirmation: 'Order confirmed',
+    receipt: 'Receipt',
   }
   const cat = route === 'category' ? db.categories.find((c) => c.id === slug) : undefined
   const product = route === 'product' ? products.find((p) => p.slug === slug) : undefined
@@ -84,13 +81,13 @@
   const icons = [Waves, Fish, Shrimp, Utensils, Star]
   const list = ['', 'category', 'shop', 'search', 'favourites'].includes(route)
   const heading = product
-    ? name(product)
+    ? product.name
     : cat
-      ? name(cat)
+      ? cat.name
       : route === ''
-        ? t('Today’s catch', 'ఈ రోజు చేపలు')
+        ? 'Today’s catch'
         : route === 'search'
-          ? t('Search results', 'వెతికిన ఫలితాలు')
+          ? 'Search results'
           : names[route]
   const privateRoute = [
     'account',
@@ -265,19 +262,16 @@
         if (user && guest) {
           user = await api('merge', guest)
           localStorage.removeItem('bag')
-          notice = t(
-            'Cart combined. Check quantities and current prices.',
-            'కార్ట్ కలిపాం. ధరలు, పరిమాణం చూడండి.',
-          )
+          notice = 'Cart combined. Check quantities and current prices.'
         }
         if (user) signed(user)
         if (params.edit) qty = cart[params.edit] || 1
       } catch (e) {
-        error = explain(e, t)
+        error = explain(e)
       }
       loaded = true
     })()
-    const offline = () => (error = t('Offline. Your cart is kept.', 'ఇంటర్నెట్ లేదు. కార్ట్ భద్రంగా ఉంది.'))
+    const offline = () => (error = 'Offline. Your cart is kept.')
     window.addEventListener('offline', offline)
     return () => {
       clearTimeout(timer)
@@ -298,7 +292,7 @@
       }
       return true
     } catch (e) {
-      error = explain(e, t)
+      error = explain(e)
       return false
     } finally {
       busy = false
@@ -309,12 +303,12 @@
     if (params.edit) delete next[params.edit]
     next[v.id] = (next[v.id] || 0) + n
     if (next[v.id] > 20) {
-      error = t('Maximum 20 packs', 'గరిష్ఠంగా 20 ప్యాక్‌లు')
+      error = 'Maximum 20 packs'
       return
     }
     if (await save(next)) {
       if (detail) location.assign(url('cart'))
-      else notice = t('Added to cart', 'కార్ట్‌లో చేర్చాం')
+      else notice = 'Added to cart'
     }
   }
   function change(id: string, n: number, later = false) {
@@ -333,7 +327,7 @@
     try {
       me = await api('favourite', { id: p.id, on: !me.favourites.includes(p.id) })
     } catch (e) {
-      error = explain(e, t)
+      error = explain(e)
     }
   }
   const next = () => url('checkout') + (coupon ? '?coupon=' + encodeURIComponent(coupon) : '')
@@ -341,15 +335,15 @@
 
 <Meta {data} {heading} {product} {indexable} />
 <div class="storefront" data-sveltekit-reload>
-  <a class="skip" href="#main">{t('Skip to menu', 'జాబితాకు వెళ్లండి')}</a>
+  <a class="skip" href="#main">Skip to menu</a>
   <header>
     <div class="wrap mast">
       <a class="brand" href={url()}>
-        <img src={shop.logo || '/fish.svg'} alt="" width="58" height="44" /><span>{name(shop)}</span>
+        <img src={shop.logo || '/fish.svg'} alt="" width="58" height="44" /><span>{shop.name}</span>
       </a>
       <button class="location" onclick={() => locationSheet.showModal()}>
         <MapPin size={21} /><span>
-          <small>{t('Deliver to', 'డెలివరీ')}</small><b>{zone?.name || t('Choose area', 'ప్రాంతం')}</b>
+          <small>Deliver to</small><b>{zone?.name || 'Choose area'}</b>
         </span><ChevronDown size={16} />
       </button>
       <form
@@ -359,8 +353,8 @@
       >
         <Search size={21} /><input
           bind:this={query}
-          aria-label={t('Search fish', 'చేపలు వెతకండి')}
-          placeholder={t('Search fish, prawns, cuts…', 'చేపలు, రొయ్యలు వెతకండి…')}
+          aria-label="Search fish"
+          placeholder="Search fish, prawns, cuts…"
           name="q"
           bind:value={q}
           oninput={() => {
@@ -375,7 +369,7 @@
         />
         {#if q}<button
             type="button"
-            aria-label={t('Clear search', 'తొలగించు')}
+            aria-label="Clear search"
             onclick={() => {
               q = ''
               refresh()
@@ -388,18 +382,11 @@
             {#each products.filter((p) => search(p, q)).slice(0, 4) as p}<a
                 href={url('product/' + p.slug)}
               >
-                {name(p)} · {t(p.te, p.name)}
-              </a>{:else}<span>{t('Try another name', 'మరో పేరు ప్రయత్నించండి')}</span>{/each}
+                {p.name}
+              </a>{:else}<span>Try another name</span>{/each}
           </div>{/if}
       </form>
-      {#if shop.languages?.length > 1}<a
-          class="lang"
-          hreflang={te ? 'en-IN' : 'te-IN'}
-          href={(te ? data.path.slice(3) || '/' : '/te' + (home ? '' : data.path)) +
-            (Object.keys(params).length ? '?' + new URLSearchParams(params) : '')}
-        >
-          {t('తెలుగు', 'English')}
-        </a>{/if}
+      <ThemeToggle />
       <a class="user desktop" href={url(me ? 'account' : 'login')}>
         <UserRound size={22} />{me ? names.account : names.login}
       </a>
@@ -417,11 +404,11 @@
           </a><ChevronRight size={14} />{/if}{heading}
       </nav>{/if}
     {#if error}<p class="warn" role="alert">
-        {error} <button onclick={() => location.reload()}>{t('Retry', 'మళ్లీ')}</button>
+        {error} <button onclick={() => location.reload()}>Retry</button>
       </p>{/if}
     <div role="status" class={[{ notice: notice }]}>{notice}</div>
-    {#if offline}<h1>{t('Menu temporarily unavailable', 'జాబితా అందుబాటులో లేదు')}</h1>
-      <button class="btn" onclick={() => location.reload()}>{t('Try again', 'మళ్లీ ప్రయత్నించండి')}</button>
+    {#if offline}<h1>Menu temporarily unavailable</h1>
+      <button class="btn" onclick={() => location.reload()}>Try again</button>
     {:else if privateRoute && !me}
       {#if loaded}<h1>{names.login}</h1>
         <a
@@ -430,8 +417,8 @@
             '?next=' +
             encodeURIComponent(data.path + (coupon ? '?coupon=' + coupon : ''))}
         >
-          {t('Sign in to continue', 'కొనసాగడానికి లాగిన్ చేయండి')}
-        </a>{:else}<p role="status">{t('Loading…', 'లోడ్ అవుతోంది…')}</p>{/if}
+          Sign in to continue
+        </a>{:else}<p role="status">Loading…</p>{/if}
     {:else if list}
       {#if home}
         <section class="banner">
@@ -446,49 +433,48 @@
           <div>
             <h1>{heading}</h1>
             {#if shop.enabled && earliest}<p>
-                <Clock3 size={17} />{zone.pickup
-                  ? t('Next pickup', 'తీసుకునే సమయం')
-                  : t('Next delivery', 'డెలివరీ')} <strong>{time(earliest, te)}</strong>
+                <Clock3 size={17} />{zone.pickup ? 'Next pickup' : 'Next delivery'}
+                <strong>{time(earliest)}</strong>
               </p>{:else}<p>
-                {t('Ordering paused', 'ఆర్డర్లు నిలిపివేశాం')}
-                {t(shop.hours, shop.hoursTe) || ''}
+                Ordering paused
+                {shop.hours || ''}
               </p>{/if}
           </div>
         </section>
-        {#if shop.announcement}<p class="notice">{t(shop.announcement, shop.announcementTe)}</p>{/if}
+        {#if shop.announcement}<p class="notice">{shop.announcement}</p>{/if}
       {:else}<h1>{heading}</h1>
-        {#if cat}<p>{t(cat.description || '', cat.descriptionTe || '')}</p>{/if}{/if}
+        {#if cat}<p>{cat.description || ''}</p>{/if}{/if}
       <div class="toolrow">
-        <nav class="chips" aria-label={t('Categories', 'రకాలు')}>
-          <a class={[{ active: !cat }]} href={url()}><LayoutGrid size={18} />{t('All', 'అన్నీ')}</a>
+        <nav class="chips" aria-label="Categories">
+          <a class={[{ active: !cat }]} href={url()}><LayoutGrid size={18} />All</a>
           {#each categories as c, i}{const SvelteComponent = $derived(icons[i] || Fish)}
             <a class={[{ active: cat?.id === c.id }]} href={url('category/' + c.id)}>
-              <SvelteComponent size={20} />{name(c)}
+              <SvelteComponent size={20} />{c.name}
             </a>{/each}
         </nav>
         <button class="filter" onclick={() => filters.showModal()}>
-          <SlidersHorizontal size={18} />{t('Filters', 'ఫిల్టర్లు')}{avail || price || cut ? ' •' : ''}
+          <SlidersHorizontal size={18} />Filters{avail || price || cut ? ' •' : ''}
         </button>
         <label class="sorting">
           <ArrowUpDown size={17} /><select
-            aria-label={t('Sort', 'క్రమం')}
+            aria-label="Sort"
             bind:value={sort}
             onchange={() => setTimeout(refresh)}
           >
-            <option value="">{t('Sort by', 'క్రమం')}</option><option value="popular">
-              {t('Popular', 'ప్రసిద్ధం')}
-            </option><option value="low">{t('Price ↑', 'ధర ↑')}</option><option value="high">
-              {t('Price ↓', 'ధర ↓')}
-            </option>
+            <option value="">Sort by</option><option value="popular"> Popular </option><option
+              value="low"
+            >
+              Price ↑
+            </option><option value="high"> Price ↓ </option>
           </select>
         </label>
       </div>
       {#if filtered.length}<div class="gridMenu">
-          {#each filtered as p, i}{@render card(p, i === 0)}{/each}
+          {#each filtered as p, i}{@render card(p, i < 2)}{/each}
         </div>
       {:else}<div class="panel">
-          <h2>{t('No matches yet', 'ఫలితాలు లేవు')}</h2>
-          <a href={url()}>{t('Clear filters and browse all', 'అన్ని చేపలు చూడండి')}</a>
+          <h2>No matches yet</h2>
+          <a href={url()}>Clear filters and browse all</a>
         </div>{/if}
     {:else if product && selected}
       <div class="detail">
@@ -497,7 +483,7 @@
             class="heroPhoto"
             {@attach fallback}
             src={product.photos[gallery]?.src || '/fish.svg'}
-            alt={product.photos[gallery]?.alt || name(product)}
+            alt={product.photos[gallery]?.alt || product.name}
             width="650"
             height="495"
             fetchpriority="high"
@@ -514,12 +500,10 @@
             {@render favourite(product)}
           </div>
           <span>
-            {t(product.te, product.name)} · {available(product)
-              ? t('In stock', 'అందుబాటులో ఉంది')
-              : t('Sold out', 'అయిపోయింది')}
+            {available(product) ? 'In stock' : 'Sold out'}
           </span>
-          <p>{t(product.description, product.descriptionTe)}</p>
-          <h2>{t('Choose pack', 'ప్యాక్ ఎంచుకోండి')}</h2>
+          <p>{product.description}</p>
+          <h2>Choose pack</h2>
           <div class="choices">
             {#each product.packs.filter((v, i, a) => a.findIndex((w) => w.weight === v.weight && w.basis === v.basis) === i) as v}
               <button
@@ -531,26 +515,26 @@
                       (w) => w.cut === selected?.cut && w.weight === v.weight && w.basis === v.basis,
                     ) || v)}
               >
-                {weight(v, te)} · {l(v.basis)}
+                {weight(v)} · {label(v.basis)}
               </button>{/each}
           </div>
-          <h2>{t('Choose cut', 'కట్ ఎంచుకోండి')}</h2>
+          <h2>Choose cut</h2>
           <div class="choices">
             {#each product.packs.filter((v) => v.weight === selected?.weight && v.basis === selected?.basis) as v}<button
                 class={[{ chosen: selected.id === v.id }]}
                 disabled={!loaded || !available(product, v)}
                 onclick={() => (selected = v)}
               >
-                {l(v.cut)}
+                {label(v.cut)}
                 {v.details}
                 {v.fee ? ' + ' + money(v.fee) : ''}
               </button>{/each}
           </div>
           <p>
-            {money(selected.price)} / {weight(selected, te)} · {l(selected?.basis)}{#if selected.yield_g}
-              · {t('Estimated yield', 'అంచనా బరువు')} {selected.yield_g} g{/if}
+            {money(selected.price)} / {weight(selected)} · {label(selected?.basis)}{#if selected.yield_g}
+              · Estimated yield {selected.yield_g} g{/if}
           </p>
-          {#if earliest}<p>{t('Earliest slot', 'తొలి సమయం')} · {time(earliest, te)}</p>{/if}
+          {#if earliest}<p>Earliest slot · {time(earliest)}</p>{/if}
           {#if product.source}<p>{product.source}</p>{/if}
           <a href={url('policies')}>{names.policies}</a>
           <div class="purchase">
@@ -563,16 +547,16 @@
               disabled={!loaded || busy || !available(product, selected)}
               onclick={() => selected && add(selected, qty)}
             >
-              {params.edit ? t('Update cart', 'మార్చండి') : t('Add to cart', 'కార్ట్‌లో వేయండి')} · {money(
+              {params.edit ? 'Update cart' : 'Add to cart'} · {money(
                 (selected.price + selected.fee) * qty,
               )}
             </button>
           </div>
         </section>
       </div>
-      {#if product.reviews.length}<h2>{t('Verified buyers', 'కొనుగోలుదారుల సమీక్షలు')}</h2>
+      {#if product.reviews.length}<h2>Verified buyers</h2>
         {#each product.reviews as review}<p>★ {review.rating} · {review.body}</p>{/each}{/if}
-      <h2 class="sectionTitle">{t('You may also like', 'ఇవి కూడా చూడండి')}</h2>
+      <h2 class="sectionTitle">You may also like</h2>
       <div class="gridMenu">
         {#each products.filter((p) => p !== product && available(p)).slice(0, 4) as p}{@render card(
             p,
@@ -588,7 +572,7 @@
             undo = null
           }}
         >
-          {t('Removed · Undo', 'తీసివేశాం · వెనక్కి')}
+          Removed · Undo
         </button>{/if}
       {#if count}
         {#each lines as line}
@@ -596,54 +580,43 @@
           <div class="panel cartLine">
             {#if f}<img src={pics(f.p)} alt="" width="96" />
               <div class="grow">
-                <h2>{name(f.p)}</h2>
-                <p>{weight(f.v, te)} · {l(f.v.basis)} · {l(f.v.cut)} {f.v.details}</p>
+                <h2>{f.p.name}</h2>
+                <p>{weight(f.v)} · {label(f.v.basis)} · {label(f.v.cut)} {f.v.details}</p>
                 <strong>{money(f.v.price)} + {money(f.v.fee)}</strong>
                 <div class="row">
-                  <a href={url('product/' + f.p.slug) + '?edit=' + line.id}>
-                    {t('Edit cut', 'మార్చండి')}
-                  </a><button onclick={() => change(line.id, 0, true)}>
-                    {t('Save for later', 'దాచండి')}
+                  <a href={url('product/' + f.p.slug) + '?edit=' + line.id}> Edit cut </a><button
+                    onclick={() => change(line.id, 0, true)}
+                  >
+                    Save for later
                   </button>
                 </div>
               </div>
-              {@render step(line.n, (n) => change(line.id, n), 20)}{:else}{t(
-                'Unavailable item',
-                'అందుబాటులో లేదు',
-              )}{/if}
-            <button class="icon" aria-label={t('Remove', 'తీసివేయండి')} onclick={() => change(line.id, 0)}>
+              {@render step(line.n, (n) => change(line.id, n), 20)}{:else}Unavailable item{/if}
+            <button class="icon" aria-label="Remove" onclick={() => change(line.id, 0)}>
               <Trash2 size={19} />
             </button>
           </div>
         {/each}
-        {#if invalid}<p class="warn">{explain('STOCK', t)}</p>{/if}
+        {#if invalid}<p class="warn">{explain('STOCK')}</p>{/if}
         <section class="panel stack">
           {#if zone && !zone.pickup && subtotal < zone.free}<span>
               {money(zone.free - subtotal)}
-              {t('more for free delivery', 'కలిపితే ఉచిత డెలివరీ')}
+              more for free delivery
             </span><progress max={zone.free} value={subtotal}></progress>{/if}
           <label>
-            {t('Coupon', 'కూపన్')}<select bind:value={coupon}>
-              <option value="">{t('No coupon', 'వద్దు')}</option>{#each db.coupons as c}<option
-                  value={c.code}
-                >
-                  {c.code} · {t('Minimum', 'కనీసం')}
+            Coupon<select bind:value={coupon}>
+              <option value="">No coupon</option>{#each db.coupons as c}<option value={c.code}>
+                  {c.code} · Minimum
                   {money(c.minimum)}
                 </option>{/each}
             </select>
           </label>
-          {@render amount(t('Items', 'వస్తువులు'), subtotal)}{@render amount(
-            t('Preparation', 'తయారీ'),
-            prep,
-          )}{@render amount(t('Discount', 'తగ్గింపు'), -discount)}{@render amount(
-            t('Delivery', 'డెలివరీ'),
-            shipping,
-          )}{@render amount(t('Tax', 'పన్ను'), tax)}
+          {@render amount('Items', subtotal)}{@render amount('Preparation', prep)}{@render amount(
+            'Discount',
+            -discount,
+          )}{@render amount('Delivery', shipping)}{@render amount('Tax', tax)}
           <strong>
-            {@render amount(
-              t('Estimated total', 'అంచనా మొత్తం'),
-              subtotal + prep - discount + shipping + tax,
-            )}
+            {@render amount('Estimated total', subtotal + prep - discount + shipping + tax)}
           </strong>
         </section>
         {#if shop.enabled}<a
@@ -651,22 +624,22 @@
             href={me ? next() : url('login') + '?next=' + encodeURIComponent(next())}
           >
             {names.checkout}<ArrowRight size={20} />
-          </a>{:else}<p>{explain('CLOSED', t)}</p>{/if}
-      {:else}<p>{t('Your cart is empty.', 'కార్ట్ ఖాళీగా ఉంది.')}</p>
+          </a>{:else}<p>{explain('CLOSED')}</p>{/if}
+      {:else}<p>Your cart is empty.</p>
         <a href={url()} class="btn">{names.shop}</a>{/if}
       {#each rows(saved) as s}{#if s.entry}<div class="panel between">
-            {name(s.entry.p)}<button
+            {s.entry.p.name}<button
               onclick={() => {
                 const rest = { ...saved }
                 delete rest[s.id]
                 save({ ...cart, [s.id]: s.n }, rest)
               }}
             >
-              {t('Move to cart', 'కార్ట్‌లో వేయండి')}
+              Move to cart
             </button>
           </div>{/if}{/each}
     {:else}
-      <Personal {data} {names} {heading} {url} {t} {me} {signed} {cart} {area} {chooseZone} />
+      <Personal {data} {names} {heading} {url} {me} {signed} {cart} {area} {chooseZone} />
     {/if}
   </main>
   <footer class="wrap">
@@ -676,12 +649,12 @@
         </a>{/each}
     </div>
     {#if import.meta.env.DEV && data.local}<small>
-        {t('Local preview · Illustrative images and sample menu', 'నమూనా చిత్రాలు, ధరలు మాత్రమే')}
+        Local preview · Illustrative images and sample menu
       </small>{/if}
   </footer>
   {#if !detail && !isCart && route !== 'checkout' && route !== 'login'}
     {#if count && list}<a class="stickyCart btn" href={url('cart')}>
-        {count} · {money(subtotal + prep)} <span>{t('View cart', 'కార్ట్ చూడండి')} →</span>
+        {count} · {money(subtotal + prep)} <span>View cart →</span>
       </a>
     {:else}<nav class="bottom">
         {#each ['', 'shop', 'orders', 'account'] as key, i}{const SvelteComponent_1 = $derived(
@@ -694,36 +667,34 @@
   <dialog bind:this={filters}>
     <form method="dialog" class="stack" onsubmit={refresh}>
       <div class="between">
-        <h2>{t('Filters', 'ఫిల్టర్లు')}</h2>
-        <button aria-label={t('Close', 'మూసేయి')}><X /></button>
+        <h2>Filters</h2>
+        <button aria-label="Close"><X /></button>
       </div>
-      <label><input type="checkbox" bind:checked={avail} /> {t('In stock only', 'అందుబాటులో ఉన్నవి')}</label>
+      <label><input type="checkbox" bind:checked={avail} /> In stock only</label>
       <label>
-        {t('Cut', 'కట్')}<select bind:value={cut}>
+        Cut<select bind:value={cut}>
           <option value="">
-            {t('Any', 'ఏదైనా')}
+            Any
           </option>{#each ['whole', 'cleaned', 'curry', 'fry', 'boneless'] as k}<option value={k}>
-              {l(k)}
+              {label(k)}
             </option>{/each}
         </select>
       </label>
       <label>
-        {t('Max pack price', 'గరిష్ఠ ధర (పైసలు)')}<select bind:value={price}>
-          <option value={0}>{t('Any', 'ఏదైనా')}</option>{#each [15000, 25000, 50000, 100000] as n}<option
-              value={n}
-            >
+        Max pack price<select bind:value={price}>
+          <option value={0}>Any</option>{#each [15000, 25000, 50000, 100000] as n}<option value={n}>
               {money(n)}
             </option>{/each}
         </select>
       </label>
-      <button class="btn">{t('Apply', 'వర్తించు')}</button>
+      <button class="btn">Apply</button>
     </form>
   </dialog>
   <dialog bind:this={locationSheet}>
     <div class="stack">
       <div class="between">
         <h2>{names.delivery}</h2>
-        <button aria-label={t('Close', 'మూసేయి')} onclick={() => locationSheet.close()}><X /></button>
+        <button aria-label="Close" onclick={() => locationSheet.close()}><X /></button>
       </div>
       {#each zones as z}<button
           class="between panel"
@@ -740,7 +711,7 @@
 </div>
 {#snippet favourite(p: Product)}<button
     class="heart icon"
-    aria-label={names.favourites + ' ' + name(p)}
+    aria-label={names.favourites + ' ' + p.name}
     aria-pressed={!!me?.favourites.includes(p.id)}
     onclick={() => heart(p)}
   >
@@ -760,29 +731,26 @@
         height="440"
         loading={priority ? 'eager' : 'lazy'}
         fetchpriority={priority ? 'high' : 'auto'}
-        alt={p.photos[0]?.alt || name(p)}
+        alt={p.photos[0]?.alt || p.name}
         {@attach fallback}
       />
     </a>
     {@render favourite(p)}
     <div class="cardBody">
       <div class="between">
-        <h2><a {href}>{name(p)}</a></h2>
+        <h2><a {href}>{p.name}</a></h2>
         <span class={['stock', { out: !available(p) }]}>
-          {available(p) ? t('In stock', 'ఉంది') : t('Sold out', 'లేదు')}
+          {available(p) ? 'In stock' : 'Sold out'}
         </span>
       </div>
-      <p class="alias">{t(p.te, p.name)}</p>
-      <div class="price"><strong>{money(v.price + v.fee)}</strong> / {weight(v, te)}</div>
-      <small>{l(v.basis)}</small>
-      {#if !available(p)}<button disabled class="outline">{t('Sold out', 'అయిపోయింది')}</button>
+      <div class="price"><strong>{money(v.price + v.fee)}</strong> / {weight(v)}</div>
+      <small>{label(v.basis)}</small>
+      {#if !available(p)}<button disabled class="outline">Sold out</button>
       {:else if p.packs.length > 1}<a class="outline" {href}>
-          {p.packs.some((w) => w.cut !== v.cut)
-            ? t('Choose cut', 'కట్ ఎంచుకోండి')
-            : t('Choose pack', 'ప్యాక్ ఎంచుకోండి')}<Plus size={18} />
+          {p.packs.some((w) => w.cut !== v.cut) ? 'Choose cut' : 'Choose pack'}<Plus size={18} />
         </a>
       {:else}<button class="outline" onclick={() => add(v)} disabled={busy || !loaded}>
-          {t('Add', 'చేర్చండి')}<Plus size={18} />
+          Add<Plus size={18} />
         </button>{/if}
     </div>
   </article>
@@ -791,14 +759,10 @@
     {s}<span>{n < 0 ? '−' : ''}{money(Math.abs(n))}</span>
   </div>{/snippet}
 {#snippet step(n: number, set: (n: number) => void, max: number)}<div class="step">
-    <button
-      aria-label={t('Fewer', 'తగ్గించు')}
-      disabled={!loaded || n <= 1 || busy}
-      onclick={() => set(n - 1)}
-    >
+    <button aria-label="Fewer" disabled={!loaded || n <= 1 || busy} onclick={() => set(n - 1)}>
       <Minus size={16} />
     </button>{n}<button
-      aria-label={t('More', 'పెంచు')}
+      aria-label="More"
       disabled={!loaded || n >= max || busy}
       onclick={() => set(n + 1)}
     >

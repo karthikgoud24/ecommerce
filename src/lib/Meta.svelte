@@ -11,29 +11,19 @@
 
   const props: Props = $props()
   const { data, heading, product, indexable } = untrack(() => props)
-  const { te, db, route, path, origin } = data
+  const { db, route, path, origin } = data
   const shop = db.shop
-  const name = te ? shop.te : shop.name
-  const clean = te ? path.slice(3) || '/' : path
+  const name = shop.name
   const canonical = origin + path
   const title =
     (route === ''
-      ? te
-        ? 'కరీంనగర్‌లో చేపలు'
-        : shop.enabled && db.zones.some((z) => !z.pickup && z.slots.length)
-          ? 'Fish Delivery in Karimnagar'
-          : 'Fish in Karimnagar'
+      ? shop.enabled && db.zones.some((z) => !z.pickup && z.slots.length)
+        ? 'Fish Delivery in Karimnagar'
+        : 'Fish in Karimnagar'
       : heading) +
     ' | ' +
     name
-  const description =
-    (product
-      ? te
-        ? product.descriptionTe
-        : product.seo || product.description
-      : te
-        ? shop.aboutTe
-        : shop.seo || shop.about) || title
+  const description = (product ? product.seo || product.description : shop.seo || shop.about) || title
   const img = product?.photos[0]?.src || shop.hero || shop.logo || '/fish.svg'
   const src = img.startsWith('/') ? origin + img : img
   const v = product?.packs.find((v) => available(product!, v)) || product?.packs[0]
@@ -43,7 +33,7 @@
       '@context': 'https://schema.org',
       '@type': 'BreadcrumbList',
       itemListElement: [
-        { '@type': 'ListItem', position: 1, name, item: origin + (te ? '/te' : '/') },
+        { '@type': 'ListItem', position: 1, name, item: origin + '/' },
         { '@type': 'ListItem', position: 2, name: heading, item: canonical },
       ],
     })
@@ -93,15 +83,7 @@
     property="og:image"
     content={src}
   /><meta property="og:url" content={canonical} /><meta property="og:type" content="website" />
-  {#if indexable}<link rel="canonical" href={canonical} /><link
-      rel="alternate"
-      hreflang="en-IN"
-      href={origin + clean}
-    /><link rel="alternate" hreflang="te-IN" href={origin + '/te' + (clean === '/' ? '' : clean)} /><link
-      rel="alternate"
-      hreflang="x-default"
-      href={origin + clean}
-    />{/if}
+  {#if indexable}<link rel="canonical" href={canonical} />{/if}
   {#if !indexable || !data.live || Object.keys(data.params).length}<meta
       name="robots"
       content="noindex"

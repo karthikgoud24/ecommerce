@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import { join } from 'node:path'
 import { migrate } from './cluster.mjs'
 const tables =
-  'settings owners customers addresses categories products redirects translations photos variants batches carts merges favourites zones slots coupons orders order_items allocations ledger redemptions events payments refunds reviews tickets audit'.split(
+  'settings owners customers addresses categories products redirects photos variants batches carts merges favourites zones slots coupons orders order_items allocations ledger redemptions events payments refunds reviews tickets audit'.split(
     ' ',
   )
 const versions = async (db) =>

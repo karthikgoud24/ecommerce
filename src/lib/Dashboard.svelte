@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ThemeToggle from './ThemeToggle.svelte'
   import { SvelteSet } from 'svelte/reactivity'
   import { onMount, untrack } from 'svelte'
   import { Sun, ClipboardList, Fish, Boxes, Menu, ChevronRight, RefreshCw } from '@lucide/svelte'
@@ -290,9 +291,7 @@
       for (const [i, p] of imports.entries()) {
         if (
           !p.name ||
-          !p.te ||
           !p.description ||
-          !p.descriptionTe ||
           !p.slug ||
           slugs.has(p.slug) ||
           !p.packs?.length ||
@@ -327,7 +326,16 @@
   <main inert={!updated}>
     <div class="between noprint">
       <h1>{tab}</h1>
-      <button onclick={() => run(fetchData)}><RefreshCw size={17} /> {updated || 'Refresh'}</button>
+      <div class="dashboardTools">
+        <button
+          aria-label="Refresh dashboard"
+          title={updated || 'Refresh'}
+          onclick={() => run(fetchData)}
+        >
+          <RefreshCw size={17} />
+          <span>{updated?.split(', ').at(-1) || 'Refresh'}</span>
+        </button><ThemeToggle />
+      </div>
     </div>
     {#if !mode}{@render message()}{/if}
     {#if tab === 'today' || tab === 'reports'}
@@ -639,7 +647,7 @@
             open('category')
           }}
         >
-          {item.name} · {item.te}
+          {item.name}
         </button>{/each}
     {:else if tab === 'promotions'}
       <button
@@ -697,8 +705,8 @@
             · {db.zones.filter((a) => a.slots.length).length} active zones
           </p>
           <p>
-            Verify business details, both languages, policies, prices, stock, hours, pickup, fees, tax,
-            payments and approved messaging before opening.
+            Verify business details, policies, prices, stock, hours, pickup, fees, tax, payments and
+            approved messaging before opening.
           </p>
         </div>
         <div class="fields">
@@ -725,9 +733,6 @@
           {#each ['cash', 'upi'] as k}<label>
               <input type="checkbox" value={k} bind:group={settings.payments} />
               {label(k)}
-            </label>{/each}{#each ['en', 'te'] as lang}<label>
-              <input type="checkbox" value={lang} bind:group={settings.languages} />
-              {lang}
             </label>{/each}
         </div>
         <label>
@@ -858,7 +863,7 @@
           <div class="fields">
             {#each Object.entries(productText) as [title, k]}<label>
                 {title}<input
-                  required={['name', 'te', 'slug', 'description', 'descriptionTe'].includes(k)}
+                  required={['name', 'slug', 'description'].includes(k)}
                   bind:value={product[k]}
                 />
               </label>{/each}
@@ -927,7 +932,7 @@
           {@render schedule(product)}
           <button type="button" onclick={() => (preview = !preview)}>Preview</button>
           {#if preview}<div class="panel">
-              <h2>{product.name} · {product.te}</h2>
+              <h2>{product.name}</h2>
               <p>{product.description}</p>
               {#each product.packs as v}<p>
                   {weight(v)} · {label(v.cut)} · {money(v.price + v.fee)}
@@ -936,10 +941,10 @@
         {:else if mode === 'category'}
           <label>Slug<input required bind:value={cat.id} /></label><label>
             Name<input required bind:value={cat.name} />
-          </label><label>Telugu<input required bind:value={cat.te} /></label>
+          </label>
           <label>Description<textarea bind:value={cat.description}></textarea></label><label>
-            Telugu description<textarea bind:value={cat.descriptionTe}></textarea>
-          </label><label>Order<input type="number" bind:value={cat.rank} /></label>
+            Order<input type="number" bind:value={cat.rank} />
+          </label>
         {:else if mode === 'zone'}
           <label>Locality<input required bind:value={z.name} /></label>
           <label>PIN<input required={!z.pickup} bind:value={z.pin} /></label>
@@ -1070,8 +1075,26 @@
   .admin main {
     padding: 32px 5% 100px;
   }
+  .dashboardTools {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: 10px;
+  }
+  .dashboardTools button {
+    min-width: 44px;
+    font-size: 14px;
+  }
+  @media (max-width: 369px) {
+    .dashboardTools button span {
+      display: none;
+    }
+    .dashboardTools {
+      gap: 2px;
+    }
+  }
   aside {
-    background: white;
+    background: var(--surface);
     border-right: 1px solid var(--line);
     padding: 20px;
     display: flex;
@@ -1128,7 +1151,7 @@
     justify-content: space-between;
     width: 100%;
     flex-wrap: wrap;
-    background: white;
+    background: var(--surface);
     padding: 14px;
     border: 1px solid var(--line);
     margin: 8px 0;
@@ -1204,7 +1227,7 @@
       border: none;
     }
     .admin dialog::backdrop {
-      background: white;
+      background: var(--surface);
     }
   }
 </style>

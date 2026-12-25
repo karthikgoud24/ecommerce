@@ -69,7 +69,6 @@ async function main() {
         !shop.phone ||
         !shop.location ||
         !shop.policy ||
-        !shop.policyTe ||
         !shop.hours ||
         !shop.payments.length ||
         !products.some(

@@ -12,29 +12,67 @@
   font-weight: 200 900;
   font-display: swap;
 }
-@font-face {
-  font-family: Telugu;
-  src: url('@fontsource-variable/noto-sans-telugu/files/noto-sans-telugu-telugu-wght-normal.woff2')
-    format('woff2');
-  font-weight: 100 900;
-  font-display: swap;
-  unicode-range: U+0C00-0C7F;
-}
 :root {
+  color-scheme: light;
   --ink: #102a34;
   --teal: #00665b;
   --line: #dde3de;
   --tint: #e3f1ec;
   --paper: #faf9f5;
   --muted: #50656a;
+  --surface: white;
+  --action: var(--teal);
+  --on-action: white;
+  --hover: #004e46;
+  --subtle: #f6fbf9;
+  --focus: #1879c0;
+  --field: #99aba8;
+  --success: #15815f;
+  --warning-bg: #fff1dc;
+  --warning-text: #78440d;
+  --notice-text: #094d46;
+  --hero-text: #20544d;
+  --out-text: #825215;
+  --out-dot: #a3651c;
   color: var(--ink);
   background: var(--paper);
   font:
     16px/1.5 DM,
-    Telugu,
     sans-serif;
   font-variant-numeric: tabular-nums;
   scroll-padding: 90px 0 140px;
+}
+@media screen {
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+    --ink: #eaf5f3;
+    --teal: #80e1cc;
+    --line: #30484d;
+    --tint: #194143;
+    --paper: #0c191d;
+    --muted: #acc3c6;
+    --surface: #14272c;
+    --action: #77debf;
+    --on-action: #082f2a;
+    --hover: #9bead4;
+    --subtle: #163434;
+    --focus: #97cbff;
+    --field: #698b90;
+    --success: #6adcac;
+    --warning-bg: #432f19;
+    --warning-text: #ffce8c;
+    --notice-text: #b8fae6;
+    --hero-text: #c6f4e5;
+    --out-text: #ffce8c;
+    --out-dot: #ffba67;
+  }
+  :root[data-theme='dark'] img[src='/fish.svg'] {
+    filter: invert(1) hue-rotate(165deg);
+  }
+  :root[data-theme='dark'] .banner img[src='/lake-820.webp'] {
+    filter: invert(1) hue-rotate(180deg) saturate(1.4);
+    mix-blend-mode: screen;
+  }
 }
 * {
   min-width: 0;
@@ -47,7 +85,7 @@ h1,
 h2,
 h3,
 .brand {
-  font-family: Source, Telugu, serif;
+  font-family: Source, serif;
   font-weight: 640;
   line-height: 1.19;
   letter-spacing: -0.035em;
@@ -61,10 +99,6 @@ h2 {
 }
 h3 {
   font-size: 20px;
-}
-:lang(te) {
-  letter-spacing: 0;
-  line-height: 1.6;
 }
 p {
   line-height: 1.65;
@@ -80,10 +114,6 @@ button {
   color: var(--teal);
   font-weight: 650;
   cursor: pointer;
-  transition:
-    color 0.18s,
-    background 0.18s,
-    border-color 0.18s;
   touch-action: manipulation;
 }
 button,
@@ -107,7 +137,7 @@ a:hover {
   text-underline-offset: 4px;
 }
 :focus-visible {
-  outline: 3px solid #1879c0;
+  outline: 3px solid var(--focus);
   outline-offset: 3px;
 }
 svg {
@@ -117,8 +147,8 @@ svg {
 input,
 textarea,
 select {
-  border: 1px solid #99aba8;
-  background: white;
+  border: 1px solid var(--field);
+  background: var(--surface);
   color: var(--ink);
   font-size: 16px;
   padding: 10px 12px;
@@ -155,7 +185,7 @@ label:has(input[type='radio']) {
   border-radius: 10px;
   padding: 10px 18px;
   border: 1px solid var(--line);
-  background: white;
+  background: var(--surface);
   font-size: 15px;
   font-weight: 650;
   display: inline-flex;
@@ -166,13 +196,13 @@ label:has(input[type='radio']) {
 }
 .btn,
 .chips a.active {
-  background: var(--teal);
-  color: white;
-  border-color: var(--teal);
+  background: var(--action);
+  color: var(--on-action);
+  border-color: var(--action);
 }
 .btn:hover,
 .basket:hover {
-  background: #004e46;
+  background: var(--hover);
   text-decoration: none;
 }
 .outline,
@@ -246,7 +276,7 @@ main.smallPage:not(.wrap) {
 .panel,
 dialog {
   border-radius: 16px;
-  background: white;
+  background: var(--surface);
   border: 1px solid var(--line);
   padding: 22px;
   margin: 16px 0;
@@ -259,12 +289,12 @@ dialog {
   border-radius: 10px;
   padding: 12px 16px;
   margin: 12px 0;
-  background: #fff1dc;
-  color: #78440d;
+  background: var(--warning-bg);
+  color: var(--warning-text);
 }
 .notice {
   background: var(--tint);
-  color: #094d46;
+  color: var(--notice-text);
 }
 .warn button {
   color: inherit;
@@ -287,12 +317,12 @@ dialog::backdrop {
 }
 .skip:focus {
   top: 4px;
-  background: white;
+  background: var(--surface);
   z-index: 12;
   padding: 15px;
 }
 header {
-  background: white;
+  background: var(--surface);
   border-bottom: 1px solid var(--line);
 }
 .mast {
@@ -339,7 +369,7 @@ header {
   flex: 1;
   border-radius: 12px;
   background: var(--paper);
-  border: 1px solid #d8dfda;
+  border: 1px solid var(--line);
   gap: 8px;
   padding: 0 14px;
   position: relative;
@@ -352,7 +382,7 @@ header {
   outline: none;
 }
 .search input::placeholder {
-  color: #607274;
+  color: var(--muted);
 }
 .search:focus-within {
   outline: 2px solid var(--teal);
@@ -362,7 +392,7 @@ header {
   top: 100%;
   left: 0;
   width: 100%;
-  background: white;
+  background: var(--surface);
   z-index: 4;
   padding: 12px;
   box-shadow: 0 8px 20px #102a3417;
@@ -372,7 +402,6 @@ header {
   display: block;
   padding: 12px;
 }
-.lang,
 .user,
 .basket {
   display: flex;
@@ -383,12 +412,9 @@ header {
   white-space: nowrap;
   font-size: 15px;
 }
-.lang {
-  color: var(--teal);
-}
 .basket {
-  color: white;
-  background: var(--teal);
+  color: var(--on-action);
+  background: var(--action);
   padding: 0 16px;
   border-radius: 10px;
   min-height: 48px;
@@ -399,15 +425,15 @@ header {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: #fff;
-  color: var(--teal);
+  background: var(--on-action);
+  color: var(--action);
   font-size: 13px;
 }
 .banner {
   margin: 28px 0 24px;
   position: relative;
   isolation: isolate;
-  background: #e3f1ec;
+  background: var(--tint);
   overflow: hidden;
   border-radius: 18px;
   display: flex;
@@ -416,6 +442,7 @@ header {
   padding: 26px 42px;
 }
 .banner img {
+  mask-image: linear-gradient(to right, transparent, black 38%);
   position: absolute;
   right: 0;
   bottom: 0;
@@ -435,7 +462,7 @@ header {
   display: flex;
   align-items: center;
   gap: 7px;
-  color: #20544d;
+  color: var(--hero-text);
   flex-wrap: wrap;
 }
 .toolrow {
@@ -444,7 +471,7 @@ header {
 }
 .chips {
   flex: 1;
-  gap: 9px;
+  gap: 6px;
   overflow-x: auto;
   scrollbar-width: none;
   padding: 4px;
@@ -465,7 +492,7 @@ header {
   color: var(--teal);
 }
 .chips .active svg {
-  color: white;
+  color: var(--on-action);
 }
 .sorting {
   position: relative;
@@ -487,7 +514,7 @@ header {
 }
 .card {
   position: relative;
-  background: white;
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 16px;
   overflow: hidden;
@@ -500,7 +527,7 @@ header {
   display: block;
   aspect-ratio: 1.39;
   overflow: hidden;
-  background: #e6eeeb;
+  background: var(--line);
 }
 .photo img,
 .heroPhoto {
@@ -520,7 +547,7 @@ header {
   right: 8px;
   top: 8px;
   color: var(--ink);
-  background: radial-gradient(white 59%, transparent 61%);
+  background: radial-gradient(var(--surface) 59%, transparent 61%);
 }
 .card .heart[aria-pressed='true'] {
   color: var(--teal);
@@ -549,23 +576,19 @@ header {
 }
 .stock:before {
   content: '';
-  background: #15815f;
+  background: var(--success);
   border-radius: 50%;
   width: 6px;
   height: 6px;
 }
 .out {
-  color: #825215;
+  color: var(--out-text);
 }
 .out:before {
-  background: #a3651c;
-}
-.alias {
-  color: var(--muted);
-  margin: 5px 0 12px;
-  font-size: 14px;
+  background: var(--out-dot);
 }
 .price {
+  padding-top: 10px;
   margin-top: auto;
   font-size: 15px;
   color: var(--muted);
@@ -581,7 +604,7 @@ header {
 .card .outline {
   margin-top: 15px;
   width: 100%;
-  background: #f6fbf9;
+  background: var(--subtle);
   min-height: 44px;
   padding: 8px;
 }
@@ -617,7 +640,7 @@ footer a,
 .step {
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: white;
+  background: var(--surface);
   font-weight: 700;
   gap: 2px;
 }
@@ -634,7 +657,7 @@ footer a,
 }
 a.primaryBar,
 button.primaryBar {
-  background: var(--teal);
+  background: var(--action);
   width: 100%;
 }
 .cartLine img {
@@ -688,10 +711,23 @@ footer .choices {
     max-width: 68%;
   }
   .chips a {
-    padding: 8px 12px;
+    padding: 8px;
   }
   .toolrow {
     gap: 6px;
+  }
+}
+@media (max-width: 1023px) {
+  .toolrow {
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  .chips {
+    flex: auto;
+    width: 100%;
+  }
+  .chips a {
+    padding: 8px 12px;
   }
 }
 @media (max-width: 900px) {
@@ -729,13 +765,6 @@ footer .choices {
   .banner p {
     font-size: 14px;
   }
-  .toolrow {
-    flex-wrap: wrap;
-  }
-  .chips {
-    flex: auto;
-    width: 100%;
-  }
   .bottom {
     display: flex;
     position: fixed;
@@ -744,7 +773,7 @@ footer .choices {
     right: 0;
     justify-content: space-around;
     z-index: 5;
-    background: white;
+    background: var(--surface);
     padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
     border-top: 1px solid var(--line);
   }
@@ -788,11 +817,6 @@ footer .choices {
   }
 }
 @media (max-width: 600px) {
-  .brand:lang(te) span {
-    width: 122px;
-    font-size: 15px;
-    line-height: 1.5;
-  }
   .mast {
     gap: 0 14px;
     padding: 10px 0 14px;
@@ -845,9 +869,9 @@ footer .choices {
   }
   .banner img {
     max-width: 58%;
-    height: 92%;
+    height: 100%;
     mask-image: linear-gradient(to right, transparent, black 48%);
-    object-position: 80% 50%;
+    object-position: 71% 50%;
   }
   .banner h1 {
     font-size: 30px;
@@ -907,7 +931,7 @@ footer .choices {
   .card .heart {
     right: 0;
     top: 0;
-    background: radial-gradient(white 51%, transparent 53%);
+    background: radial-gradient(var(--surface) 51%, transparent 53%);
   }
   .heart svg {
     width: 17px;
@@ -930,10 +954,6 @@ footer .choices {
   }
   .card h2 {
     font-size: 20px;
-  }
-  .alias {
-    font-size: 13px;
-    margin: 5px 0 8px;
   }
   .price {
     font-size: 13px;
@@ -966,9 +986,6 @@ footer .choices {
   }
   footer .choices {
     gap: 10px 18px;
-  }
-  .lang {
-    font-size: 14px;
   }
   dialog {
     margin: auto auto 0;
@@ -1006,6 +1023,9 @@ footer .choices {
   .banner h1 {
     font-size: 26px;
   }
+  .banner img {
+    object-position: 68% 50%;
+  }
   .basket {
     padding: 0 8px;
   }
@@ -1014,17 +1034,6 @@ footer .choices {
   }
   .step button {
     width: 44px;
-  }
-  .brand:lang(te) span {
-    width: 96px;
-    font-size: 13px;
-    line-height: 1.45;
-  }
-  .brand:lang(te) {
-    gap: 3px;
-  }
-  .banner:lang(te) h1 {
-    font-size: 22px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

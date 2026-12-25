@@ -67,7 +67,7 @@ try {
   for (const [path, txt] of [
     ['/', 'Rohu'],
     ['/product/rohu', '₹120'],
-    ['/te', 'రోహు'],
+    ['/shop', 'Rohu'],
     ['/sitemap.xml', '/product/rohu'],
     ['/robots.txt', production ? 'Sitemap:' : 'Disallow: /'],
     ['/health', 'OK'],

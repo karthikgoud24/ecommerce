@@ -2,10 +2,8 @@ import { error, redirect, type RequestEvent } from '@sveltejs/kit'
 import { catalog, origin, local, live, loginReady, cfg } from '../../lib/server/db'
 import { empty } from '../../lib/model'
 export async function load({ url, params }: RequestEvent) {
-  const path = params.path || '',
-    te = path === 'te' || path.startsWith('te/'),
-    prefix = te ? '/te' : ''
-  const [route = '', slug = '', more] = path.split('/').slice(te ? 1 : 0)
+  const path = params.path || ''
+  const [route = '', slug = '', more] = path.split('/')
   const routes = [
     '',
     'shop',
@@ -38,7 +36,7 @@ export async function load({ url, params }: RequestEvent) {
   const db = result || empty
   if (result) {
     if (route === 'product' && Object.hasOwn(db.redirects, slug))
-      redirect(301, prefix + '/product/' + db.redirects[slug])
+      redirect(301, '/product/' + db.redirects[slug])
     if (
       (route === 'product' && !db.products.some((p) => p.slug === slug)) ||
       (route === 'category' &&
@@ -50,8 +48,6 @@ export async function load({ url, params }: RequestEvent) {
   }
   return {
     db,
-    te,
-    prefix,
     route,
     slug,
     offline: !result,

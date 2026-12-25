@@ -98,10 +98,8 @@ const product = z
     id: id.optional(),
     slug,
     name: str,
-    te: str,
     aliases: text,
     description: long.min(1),
-    descriptionTe: long.min(1),
     source: text.optional(),
     tags: text.optional(),
     seo: text.optional(),
@@ -138,10 +136,8 @@ export const edits: Record<string, z.ZodType> = {
   category: z.object({
     id: slug,
     name: str,
-    te: str,
     rank: int,
     description: long.optional(),
-    descriptionTe: long.optional(),
   }),
   batch: z.object({
     product: id,
@@ -214,28 +210,21 @@ export const edits: Record<string, z.ZodType> = {
   settings: z
     .object({
       name: str,
-      te: str,
       phone: z.union([tel, z.literal('')]).optional(),
       location: text.optional(),
       hours: text.optional(),
-      hoursTe: text.optional(),
       gst: text.optional(),
       licence: text.optional(),
       logo: image.optional(),
       hero: image.optional(),
       announcement: text.optional(),
-      announcementTe: text.optional(),
       about: long.optional(),
-      aboutTe: long.optional(),
       policy: long.optional(),
-      policyTe: long.optional(),
       faq: long.optional(),
-      faqTe: long.optional(),
       seo: text.optional(),
       daily: z.int().min(1).max(500),
       threshold: int,
       payments: z.array(payment),
-      languages: z.array(z.enum(['en', 'te'])).min(1),
       tax: int.max(10000),
       enabled: bool,
       verified: bool.optional(),
@@ -251,13 +240,9 @@ export const edits: Record<string, z.ZodType> = {
         !s.phone ||
         !s.location ||
         !s.hours ||
-        !s.hoursTe ||
         !s.about ||
-        !s.aboutTe ||
         !s.faq ||
-        !s.faqTe ||
         !s.policy ||
-        !s.policyTe ||
         !s.payments.length ||
         !d.products.some((p) => p.stock > 0 && !p.sold) ||
         !d.zones.some((z) => z.slots.length)

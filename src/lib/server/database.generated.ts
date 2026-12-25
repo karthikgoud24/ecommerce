@@ -122,7 +122,6 @@ export interface Tables {
     resolution: string | null
     created: string | null
   }
-  translations: { product: string; lang: string; name: string; description: string }
   variants: {
     id: string
     product: string

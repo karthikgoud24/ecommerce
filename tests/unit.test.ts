@@ -26,10 +26,9 @@ describe('business rules', () => {
   it('escapes formula injection including whitespace', () =>
     expect(csv([[' =A1', 'normal', '"x"', '@a']])).toContain(`"' =A1","normal","""x""","'@a"`))
   it('matches aliases and small typos', () => {
-    for (const q of ['rohu', 'rohuu', 'రోహు'])
-      expect(search({ name: 'Rohu', te: 'రోహు' } as Product, q)).toBe(true)
-    for (const q of ['katla', 'బొచ్చ', 'bocha', 'Catla'])
-      expect(search({ name: 'Catla', te: 'బొచ్చ చేప', aliases: 'boccha,bocha' } as Product, q)).toBe(true)
+    for (const q of ['rohu', 'rohuu']) expect(search({ name: 'Rohu' } as Product, q)).toBe(true)
+    for (const q of ['katla', 'bocha', 'Catla'])
+      expect(search({ name: 'Catla', aliases: 'boccha,bocha' } as Product, q)).toBe(true)
   })
   it('rejects fractional, negative or oversized quantities', () => {
     for (const n of [1.2, -1, 0, 21])

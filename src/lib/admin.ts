@@ -38,11 +38,9 @@ export const pack = () =>
 export const fish = () =>
   ({
     name: '',
-    te: '',
     slug: '',
     aliases: '',
     description: '',
-    descriptionTe: '',
     categories: [],
     photos: [],
     rank: 0,
@@ -82,45 +80,37 @@ export const coupon = () =>
     type: 'flat',
     state: 'draft',
   }) as unknown as Coupon
-export const category = (): Category => ({ id: '', name: '', te: '', rank: 1 })
+export const category = (): Category => ({ id: '', name: '', rank: 1 })
 export const productText: {
   [k: string]: keyof Pick<
     Product,
-    'name' | 'te' | 'slug' | 'aliases' | 'tags' | 'source' | 'seo' | 'description' | 'descriptionTe'
+    'name' | 'slug' | 'aliases' | 'tags' | 'source' | 'seo' | 'description'
   >
 } = {
-  'English name': 'name',
-  'Telugu name': 'te',
+  'Product name': 'name',
   'URL slug': 'slug',
   'Search aliases': 'aliases',
   Tags: 'tags',
   Source: 'source',
   'SEO summary': 'seo',
   Description: 'description',
-  'Telugu description': 'descriptionTe',
 }
 export const settingsText: {
   [k: string]: keyof Omit<
     Shop,
-    'lat' | 'lng' | 'enabled' | 'verified' | 'languages' | 'payments' | 'threshold' | 'daily' | 'tax'
+    'lat' | 'lng' | 'enabled' | 'verified' | 'payments' | 'threshold' | 'daily' | 'tax'
   >
 } = {
   'Shop name': 'name',
-  'Telugu name': 'te',
   'Support number': 'phone',
   'Shop address': 'location',
   'Opening hours': 'hours',
-  'Hours in Telugu': 'hoursTe',
   'GST ID': 'gst',
   'Food business ID': 'licence',
   Announcement: 'announcement',
-  'Announcement in Telugu': 'announcementTe',
   About: 'about',
-  'About in Telugu': 'aboutTe',
   FAQ: 'faq',
-  'FAQ in Telugu': 'faqTe',
   'Policies including privacy': 'policy',
-  'Policies in Telugu': 'policyTe',
   'SEO summary': 'seo',
 }
 export const actions = (o: Order): string[] =>

@@ -1,5 +1,5 @@
 export type Bag = Record<string, number>
-export type Named = { name: string; te: string }
+export type Named = { name: string }
 export type Pack = {
   id: string
   sku: string
@@ -21,7 +21,6 @@ export type Product = Named & {
   aliases: string
   categories: string[]
   description: string
-  descriptionTe: string
   source?: string
   seo?: string
   tags?: string
@@ -35,7 +34,7 @@ export type Product = Named & {
   photos: Photo[]
   reviews: { rating: number; body: string }[]
 }
-export type Category = Named & { id: string; rank: number; description?: string; descriptionTe?: string }
+export type Category = Named & { id: string; rank: number; description?: string }
 export type Zone = {
   id: string
   name: string
@@ -61,20 +60,14 @@ export type Shop = Named & {
   phone: string
   location: string
   hours: string
-  hoursTe: string
   gst: string
   licence: string
-  languages: string[]
   logo: string
   hero: string
   announcement: string
-  announcementTe: string
   about: string
-  aboutTe: string
   policy: string
-  policyTe: string
   faq: string
-  faqTe: string
   seo: string
   daily: number
   threshold: number
@@ -216,44 +209,44 @@ export type Dashboard = Catalogue & {
   ledger: { batch: string; created: string; qty: number; reason: string }[]
   batches: Batch[]
 }
-export const labels: Record<string, string[]> = {
-  gross: ['Before cleaning', 'శుభ్రం చేయక ముందు'],
-  net: ['Net weight', 'నికర బరువు'],
-  piece: ['Piece', 'ముక్క'],
-  whole: ['Whole', 'మొత్తం చేప'],
-  cleaned: ['Cleaned', 'శుభ్రం చేసినది'],
-  fry: ['Fry cut', 'వేపుడు కట్'],
-  curry: ['Curry cut', 'కూర కట్'],
-  boneless: ['Boneless', 'ముళ్లు లేకుండా'],
-  cash: ['Cash', 'నగదు'],
-  upi: ['UPI', 'యూపీఐ'],
-  placed: ['Placed', 'అందింది'],
-  accepted: ['Accepted', 'ఆమోదించారు'],
-  preparing: ['Preparing', 'తయారవుతోంది'],
-  packed: ['Packed', 'ప్యాక్ చేశారు'],
-  ready: ['Ready for pickup', 'తీసుకోవచ్చు'],
-  out: ['Out for delivery', 'డెలివరీకి బయలుదేరింది'],
-  delivered: ['Delivered', 'అందించారు'],
-  collected: ['Collected', 'తీసుకున్నారు'],
-  rejected: ['Rejected', 'తిరస్కరించారు'],
-  cancelled: ['Cancelled', 'రద్దయింది'],
-  failed: ['Delivery failed', 'డెలివరీ కాలేదు'],
-  payment: ['Payment received', 'చెల్లింపు అందింది'],
-  refund: ['Refund', 'డబ్బు వాపసు'],
+export const labels: Record<string, string> = {
+  gross: 'Before cleaning',
+  net: 'Net weight',
+  piece: 'Piece',
+  whole: 'Whole',
+  cleaned: 'Cleaned',
+  fry: 'Fry cut',
+  curry: 'Curry cut',
+  boneless: 'Boneless',
+  cash: 'Cash',
+  upi: 'UPI',
+  placed: 'Placed',
+  accepted: 'Accepted',
+  preparing: 'Preparing',
+  packed: 'Packed',
+  ready: 'Ready for pickup',
+  out: 'Out for delivery',
+  delivered: 'Delivered',
+  collected: 'Collected',
+  rejected: 'Rejected',
+  cancelled: 'Cancelled',
+  failed: 'Delivery failed',
+  payment: 'Payment received',
+  refund: 'Refund',
 }
-export const label = (k: string, te = false) => labels[k]?.[+te] || k
+export const label = (k: string) => labels[k] || k
 export const money = (p: number) =>
   '₹' +
   Math.trunc(p / 100).toLocaleString('en-IN') +
   (p % 100 ? '.' + String(Math.abs(p % 100)).padStart(2, '0') : '')
-export const weight = (v: Pack, te = false) =>
+export const weight = (v: Pack) =>
   v.basis === 'piece'
-    ? v.weight + ' ' + label('piece', te)
+    ? v.weight + ' ' + label('piece')
     : v.weight % 1000
-      ? v.weight + (te ? ' గ్రా' : ' g')
-      : v.weight / 1000 + (te ? ' కిలో' : ' kg')
-export const time = (s: string, te = false) =>
-  new Date(s).toLocaleString(te ? 'te-IN' : 'en-IN', {
+      ? v.weight + ' g'
+      : v.weight / 1000 + ' kg'
+export const time = (s: string) =>
+  new Date(s).toLocaleString('en-IN', {
     timeZone: 'Asia/Kolkata',
     day: 'numeric',
     month: 'short',
@@ -268,7 +261,7 @@ export const formatAddress = (a: Address) =>
   [a.house, a.street, a.landmark, a.locality, a.city, a.state, a.pin].filter(Boolean).join(', ')
 export function search(p: Product, q: string) {
   const t = q.toLowerCase().trim(),
-    s = [p.name, p.te, p.aliases, p.tags].join(' ').toLowerCase()
+    s = [p.name, p.aliases, p.tags].join(' ').toLowerCase()
   if (s.includes(t)) return true
   return (
     t.length >= 3 &&
@@ -309,9 +302,7 @@ export const empty: Catalogue = {
   redirects: {},
   shop: {
     name: 'Karimnagar Fish Shop',
-    te: 'కరీంనగర్ చేపల దుకాణం',
     enabled: false,
-    languages: ['en', 'te'],
   } as Shop,
 }
 export async function api<T = Me>(op: string, p: unknown = {}, admin = false): Promise<T> {

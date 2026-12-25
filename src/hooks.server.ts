@@ -14,10 +14,7 @@ export const handle: Handle = async ({ event, resolve }) => {
     return new Response('Forbidden', { status: 403 })
   if (live() && base && url.origin !== base)
     return new Response(null, { status: 301, headers: { location: base + url.pathname + url.search } })
-  const te = /^\/te(\/|$)/.test(url.pathname)
-  const res = await resolve(event, {
-    transformPageChunk: ({ html }) => html.replace('%lang%', te ? 'te-IN' : 'en-IN'),
-  })
+  const res = await resolve(event)
   const h = res.headers
   h.set('x-content-type-options', 'nosniff')
   h.set('x-frame-options', 'DENY')
