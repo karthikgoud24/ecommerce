@@ -1,0 +1,9 @@
+.svelte-kit
+.wrangler
+.local
+node_modules
+test-results
+playwright-report
+package-lock.json
+static
+backups
