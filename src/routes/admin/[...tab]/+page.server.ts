@@ -1,6 +1,6 @@
 import { redirect, error, type RequestEvent } from '@sveltejs/kit'
 import { admin } from '../../../lib/server/auth'
-import { loginReady, local, origin, rpc } from '../../../lib/server/db'
+import { checkoutReady, local, origin, rpc } from '../../../lib/server/db'
 import type { Dashboard } from '../../../lib/model'
 export async function load(e: RequestEvent) {
   const tab = e.params.tab || 'today'
@@ -28,7 +28,7 @@ export async function load(e: RequestEvent) {
   return {
     tab,
     db: await rpc<Dashboard>('dashboard', { report: ['today', 'reports'].includes(tab) }, secret),
-    configured: !!loginReady(),
+    configured: !!checkoutReady(),
     origin: origin(),
     local,
   }

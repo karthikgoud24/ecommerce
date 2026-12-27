@@ -74,6 +74,17 @@ export async function otp(e: RequestEvent, op: string, p: unknown) {
       current,
     )
     if (!prev && primary !== input.channel) throw Error('EXPIRED')
+    if (worker) {
+      // Reserve before each provider call, including retries and ambiguous network failures.
+      // The shared Postgres counter outlives the longest Asia/Kolkata calendar month.
+      const month = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 7)
+      const allowed = await rpc<boolean>('rate', {
+        bucket: 'sms-month:' + month,
+        max: 30,
+        seconds: 32 * 86400,
+      })
+      if (allowed !== true) throw Error('SMS_LIMIT')
+    }
     const result =
       import.meta.env.DEV && local
         ? { message: random(), reqId: '' }

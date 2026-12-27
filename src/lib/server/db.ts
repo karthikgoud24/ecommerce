@@ -31,7 +31,9 @@ export const loginReady = () =>
     origin() &&
     (worker || cfg().OTP_PROTECTION_VERIFIED === 'yes') &&
     cfg().SMS_CHANNEL &&
-    cfg().OTP_VERIFIED === 'yes')
+    (worker ? cfg().SMS_LOGIN_ENABLED === 'yes' : cfg().OTP_VERIFIED === 'yes'))
+// Enabling SMS sign-in alone must never open the shop for orders.
+export const checkoutReady = () => loginReady() && (!worker || cfg().OTP_VERIFIED === 'yes')
 export const random = () => crypto.randomUUID() + crypto.randomUUID()
 export async function hash(s: string) {
   return Array.from(
@@ -102,6 +104,6 @@ export async function catalog() {
   const data = await rpc<Catalogue>('catalogue')
   if (!Array.isArray(data.products) || !data.shop?.name || !data.zones) throw Error('UNAVAILABLE')
   if (!gateway) data.shop.payments = data.shop.payments.filter((m) => m !== 'razorpay')
-  if (!loginReady() || !data.shop.payments.length) data.shop.enabled = false
+  if (!checkoutReady() || !data.shop.payments.length) data.shop.enabled = false
   return data
 }

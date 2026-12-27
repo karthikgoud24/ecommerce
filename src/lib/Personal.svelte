@@ -49,7 +49,8 @@
     sent = $state(false),
     left = $state(0),
     channel = $state(untrack(() => data.whatsapp) ? 'whatsapp' : 'sms')
-  let captcha = '',
+  let captcha = $state(''),
+    securityError = $state(''),
     captchaEl = $state<HTMLDivElement>()
   let turn:
     | {
@@ -154,6 +155,7 @@
   }
   const print = () => window.print()
   async function send(ch: string) {
+    if (data.siteKey && !captcha) return
     await run(async () => {
       try {
         await api('send', { phone, channel: ch, captcha })
@@ -189,7 +191,15 @@
           widget = turn?.render(captchaEl, {
             sitekey: data.siteKey,
             action: 'login',
-            callback: (v: string) => (captcha = v),
+            size: 'flexible',
+            callback: (v: string) => {
+              captcha = v
+              securityError = ''
+            },
+            'error-callback': () => {
+              captcha = ''
+              securityError = 'Security check failed. Reload the page to try again.'
+            },
             'expired-callback': () => (captcha = ''),
           })
         }
@@ -356,7 +366,8 @@
   </p>{/if}
 {#if login}
   <form class="panel stack signIn" onsubmit={preventDefault(() => (sent ? verify() : send(channel)))}>
-    {#if !data.auth}<p>Sign-in unavailable. Please contact the shop.</p>
+    {#if !data.auth}<p>Phone sign-in is paused. You can still browse the menu.</p>
+      <a class="btn" href={url('shop')}>Browse fish</a>
       {@render support()}
     {:else if !sent}
       <label>
@@ -364,6 +375,9 @@
           disabled={!mounted}
           required
           type="tel"
+          inputmode="tel"
+          maxlength="18"
+          placeholder="10-digit mobile number"
           autocomplete="tel-national"
           bind:value={phone}
         />
@@ -397,18 +411,31 @@
           bind:value={code}
         />
       </label>
+      {#if !data.local}<small>Enter the six-digit code within five minutes.</small>{/if}
       {#if import.meta.env.DEV && data.local}<small>Local OTP · 246810</small>{/if}
     {/if}
-    {#if data.siteKey}<div bind:this={captchaEl}></div>{/if}
-    {#if data.auth}<button class="btn" disabled={!mounted || busy}>
+    {#if data.siteKey}
+      <div bind:this={captchaEl}></div>
+      {#if !sent && !captcha}<small role="status">
+          {securityError || 'Complete the security check to request a code.'}
+        </small>{/if}
+    {/if}
+    {#if data.auth}<button
+        class="btn"
+        disabled={!mounted || busy || (!sent && !!data.siteKey && !captcha)}
+      >
         {sent ? 'Verify' : 'Send code'}
       </button>
-      {#if sent}<button type="button" disabled={busy || left > 0} onclick={() => send(channel)}>
+      {#if sent}<button
+          type="button"
+          disabled={busy || left > 0 || (!!data.siteKey && !captcha)}
+          onclick={() => send(channel)}
+        >
           Resend
           {left || ''}
         </button>{#if channel === 'whatsapp'}<button
             type="button"
-            disabled={busy || left > 0}
+            disabled={busy || left > 0 || (!!data.siteKey && !captcha)}
             onclick={() => send('sms')}
           >
             Send by SMS

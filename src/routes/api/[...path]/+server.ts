@@ -1,6 +1,6 @@
 import { json, type RequestHandler } from '@sveltejs/kit'
 import { ZodError } from 'zod'
-import { cookie, rpc, loginReady } from '../../../lib/server/db'
+import { cookie, rpc, checkoutReady } from '../../../lib/server/db'
 import { admin, otp, ownerLogin, rate } from '../../../lib/server/auth'
 import { actions, edits } from '../../../lib/server/validate'
 import { upload } from '../../../lib/server/upload'
@@ -48,7 +48,7 @@ export const POST: RequestHandler = async (e) => {
       : e.cookies.get('customer')
     if (!key && op === 'me') return ok(null)
     if (!key) throw Error('AUTH')
-    if (['place', 'quote'].includes(op) && !loginReady()) throw Error('CLOSED')
+    if (['place', 'quote'].includes(op) && !checkoutReady()) throw Error('CLOSED')
     if (op !== 'me') await rate(e, isAdmin ? 'admin' : 'actions')
     if (['quote', 'place'].includes(op) && p.payment === 'razorpay' && !config) throw Error('PAYMENT')
     if (['quote', 'place', 'orders', 'dashboard', 'transition'].includes(op))
@@ -57,7 +57,7 @@ export const POST: RequestHandler = async (e) => {
   } catch (err) {
     const msg = err instanceof ZodError ? 'INPUT' : err instanceof Error ? err.message : ''
     const code =
-      /^(RATE|AUTH|UNAVAILABLE|PROVIDER|CAPTCHA|DENIED|EXPIRED|CODE|FRESH|CLOSED|IMAGE|INPUT|STALE|SLOT|ZONE|PIN|MINIMUM|PAYMENT|STOCK|KEY|LIMIT|EMPTY|COUPON|STAGE|REASON|SLUG)$/.test(
+      /^(RATE|SMS_LIMIT|AUTH|UNAVAILABLE|PROVIDER|CAPTCHA|DENIED|EXPIRED|CODE|FRESH|CLOSED|IMAGE|INPUT|STALE|SLOT|ZONE|PIN|MINIMUM|PAYMENT|STOCK|KEY|LIMIT|EMPTY|COUPON|STAGE|REASON|SLUG)$/.test(
         msg,
       )
         ? msg
@@ -72,7 +72,7 @@ export const POST: RequestHandler = async (e) => {
             ? 401
             : code === 'DENIED'
               ? 403
-              : code === 'RATE'
+              : code === 'RATE' || code === 'SMS_LIMIT'
                 ? 429
                 : code === 'UNAVAILABLE' || code === 'PROVIDER'
                   ? 503

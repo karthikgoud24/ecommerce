@@ -3,6 +3,7 @@ const errors: Record<string, string> = {
   INPUT: 'Check the required fields and number format.',
   CODE: 'Incorrect code. Check the six digits.',
   EXPIRED: 'Code expired. Request a new code.',
+  SMS_LIMIT: 'The shop has reached its monthly SMS limit. You can still browse the menu.',
   RATE: 'Too many requests. Wait before trying again.',
   STOCK: 'Insufficient stock for this time. Change the pack or slot.',
   ZONE: 'Outside our delivery area. Change address or choose pickup.',

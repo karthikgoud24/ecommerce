@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { phone } from '../model'
-import { local, loginReady, rpc } from './db'
+import { local, checkoutReady, rpc } from './db'
 import type { Catalogue } from '../model'
 const id = z.uuid(),
   text = z.string().trim().max(180),
@@ -233,7 +233,7 @@ export const edits: Record<string, z.ZodType> = {
       if (!s.enabled || local) return
       const d = await rpc<Catalogue>('catalogue')
       if (
-        !loginReady() ||
+        !checkoutReady() ||
         !s.verified ||
         !s.phone ||
         !s.location ||

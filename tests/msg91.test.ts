@@ -65,6 +65,34 @@ describe('MSG91 widget without network delivery', () => {
       ...(channel === 'default' ? {} : { retryChannel: channel }),
     })
   })
+  it.each([null, 'retry-request'])(
+    'stops a send or retry over the monthly cap (%s)',
+    async (previous) => {
+      transport.mockResolvedValueOnce(captcha())
+      mocks.rpc.mockResolvedValueOnce(true).mockResolvedValueOnce(previous).mockResolvedValueOnce(false)
+      await expect(otp(event, 'send', input)).rejects.toThrow('SMS_LIMIT')
+      expect(mocks.rpc).toHaveBeenLastCalledWith('rate', {
+        bucket: expect.stringMatching(/^sms-month:\d{4}-\d{2}$/),
+        max: 30,
+        seconds: 32 * 86400,
+      })
+      expect(transport).toHaveBeenCalledTimes(1)
+      expect(mocks.cookie).not.toHaveBeenCalled()
+    },
+  )
+  it('uses the Indian calendar month at midnight for all visitors', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-31T18:30:00Z'))
+    try {
+      transport.mockResolvedValueOnce(captcha()).mockResolvedValueOnce(ok('fixture-request'))
+      await otp(event, 'send', input)
+      expect(mocks.rpc).toHaveBeenCalledWith(
+        'rate',
+        expect.objectContaining({ bucket: 'sms-month:2027-01' }),
+      )
+    } finally {
+      now.mockRestore()
+    }
+  })
   it('matches the verified mobile before creating the customer session', async () => {
     transport.mockResolvedValueOnce(ok('fixture-proof')).mockResolvedValueOnce(ok('91' + phone))
     await otp(event, 'verify', { code: '123456' })

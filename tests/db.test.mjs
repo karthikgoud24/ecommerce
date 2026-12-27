@@ -217,3 +217,10 @@ test('inactive owner, revoked ID and session expiry', async () => {
   await sql("update market.sessions set expires=now()-interval '1 minute'")
   await assert.rejects(call('orders', {}, users[0].hash), /AUTH/)
 })
+test('concurrent shop-wide OTP reservations allow only 30 per month', async () => {
+  const reserve = (month) => call('rate', { bucket: 'sms-month:' + month, max: 30, seconds: 32 * 86400 })
+  const reservations = await Promise.all(Array.from({ length: 38 }, () => reserve('2026-12')))
+  assert.equal(reservations.filter(Boolean).length, 30)
+  assert.equal(await reserve('2026-12'), false)
+  assert.equal(await reserve('2027-01'), true)
+})
