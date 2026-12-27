@@ -1,5 +1,5 @@
 {
-  "name": "shore-market",
+  "name": "ecommerce",
   "env": {
     "production": {},
     "preview": {},
@@ -11,7 +11,7 @@
   },
   "backend": {
     "auth": {
-      "appName": "shore-market",
+      "appName": "ecommerce",
       "emailAndPassword": {
         "enabled": true,
       },

@@ -1,0 +1,19 @@
+# Build mirror for Amplify Hosting. Gen 3 reads amplify.jsonc and provisions
+# the required database and Auth backend. Use Gen 3 for this application.
+version: 1
+frontend:
+  phases:
+    preBuild:
+      commands:
+        - nvm use 24
+        - npm ci --cache .npm --prefer-offline
+    build:
+      commands:
+        - npm run build
+  artifacts:
+    baseDirectory: .amplify
+    files:
+      - '**/*'
+  cache:
+    paths:
+      - .npm/**/*

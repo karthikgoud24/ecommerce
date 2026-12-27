@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { goto } from '$app/navigation'
   import ThemeToggle from './ThemeToggle.svelte'
   import { untrack } from 'svelte'
   import { preventDefault } from 'svelte/legacy'
@@ -244,7 +245,7 @@
     return u.pathname + u.search
   }
   function refresh() {
-    if (list) history.replaceState(history.state, '', update())
+    if (list) void goto(update(), { shallow: true, replace: true })
   }
   function chooseZone(id: string) {
     area = id

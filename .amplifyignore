@@ -12,3 +12,6 @@ playwright-report/
 static/uploads/
 *.log
 *.pem
+.npm/
+*.key
+*.p12

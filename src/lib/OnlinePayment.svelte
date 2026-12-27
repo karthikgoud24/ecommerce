@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { goto } from '$app/navigation'
   import { onMount } from 'svelte'
   import { api, money, time, type Order } from './model'
   const { order, refresh }: { order: Order; refresh: () => Promise<void> } = $props()
@@ -86,7 +87,7 @@
   onMount(() => {
     const params = new URLSearchParams(location.search)
     if (params.get('pay') === '1') {
-      history.replaceState(null, '', location.pathname)
+      void goto(location.pathname, { shallow: true, replace: true })
       if (eligible) void pay()
     } else if (order.gateway_id && !order.paid) void check()
   })

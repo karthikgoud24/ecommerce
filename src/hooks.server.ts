@@ -28,7 +28,13 @@ export const handle: Handle = async ({ event, resolve }) => {
   h.set('permissions-policy', 'geolocation=(self), camera=(), microphone=()')
   h.set('referrer-policy', 'no-referrer')
   if (!dev) h.set('strict-transport-security', 'max-age=31536000')
-  h.set('cache-control', 'private, no-store')
+  const publicImage =
+    ['GET', 'HEAD'].includes(request.method) &&
+    url.pathname.startsWith('/uploads/') &&
+    res.status === 200 &&
+    h.get('content-type') === 'image/webp' &&
+    !h.has('set-cookie')
+  if (!publicImage) h.set('cache-control', 'private, no-store')
   if (
     !live() ||
     !base ||

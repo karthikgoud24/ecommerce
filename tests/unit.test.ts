@@ -37,7 +37,13 @@ describe('online payment safeguards', () => {
       captured: true,
       created_at: 1,
     }
-    for (const invalid of [{ amount: 1 }, { currency: 'USD' }, { order_id: 'order_B' }]) {
+    for (const invalid of [
+      { amount: 1 },
+      { currency: 'USD' },
+      { order_id: 'order_B' },
+      { captured: false },
+      { status: 'authorized' },
+    ]) {
       await expect(recordPayment(client, order, { ...payment, ...invalid })).rejects.toThrow()
     }
     expect(statements).toHaveLength(0)

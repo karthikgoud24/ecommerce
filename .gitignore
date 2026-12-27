@@ -16,3 +16,8 @@ backups
 .secrets/
 /amplify.local.json
 .wrangler
+.aws/
+.npm/
+*.pem
+*.key
+*.p12

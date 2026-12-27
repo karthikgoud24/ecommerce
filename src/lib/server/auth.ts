@@ -43,6 +43,7 @@ export async function otp(e: RequestEvent, op: string, p: unknown) {
       })
       .parse(p)
     const primary = local || cfg().WHATSAPP_CHANNEL ? 'whatsapp' : 'sms'
+    if (input.channel === 'whatsapp' && primary !== 'whatsapp') throw Error('UNAVAILABLE')
     const secret = random(),
       h = await hash(secret)
     const prev = await rpc<string>(

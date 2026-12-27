@@ -104,7 +104,8 @@ export async function recordPayment(c: PoolClient, o: Sale, raw: unknown) {
   const p = paymentSchema.parse(raw)
   if (p.order_id !== o.gateway_id || p.amount !== o.total || !p.id.startsWith('pay_'))
     throw Error('PAYMENT')
-  const captured = (p.status === 'captured' || p.status === 'refunded') && p.captured
+  const captured = p.status === 'captured' || p.status === 'refunded'
+  if (captured !== p.captured) throw Error('PAYMENT')
   if (o.capture_id) {
     if (captured && o.capture_id !== p.id) throw Error('PAYMENT')
     return
