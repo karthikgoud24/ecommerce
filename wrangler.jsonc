@@ -1,0 +1,22 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "ecommerce",
+  "compatibility_date": "2026-09-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "placement": { "region": "aws:ap-southeast-1" },
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "binding": "ASSETS",
+  },
+  "observability": {
+    "enabled": false,
+  },
+  "vars": {
+    "STAGE": "cloudflare",
+    "SHOP_ORIGIN": "https://ecommerce.gkarthikgoud2412.workers.dev",
+    "OTP_VERIFIED": "no",
+    "RAZORPAY_MODE": "test",
+    "RAZORPAY_LIVE_APPROVED": "no",
+  },
+}

@@ -21,3 +21,5 @@ backups
 *.pem
 *.key
 *.p12
+cloudflare.env
+cf-secrets*.json

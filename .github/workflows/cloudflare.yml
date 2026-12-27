@@ -1,0 +1,45 @@
+name: Cloudflare shop
+on:
+  push:
+    branches: [cloudflare-production]
+permissions:
+  contents: read
+concurrency:
+  group: cloudflare-production
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.ref == 'refs/heads/cloudflare-production'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium webkit firefox
+      - run: npm run db:start
+      - run: npm run lint && npm run format:check && npm run check && npm test
+      - run: npm run db:test && npm run restore:test && npm run test:e2e
+      - run: npm run build:cf && npm run test:cf
+      - run: npx wrangler deploy --dry-run
+      - if: always()
+        run: npm run db:stop
+      - name: Publish only with dedicated credentials
+        id: publish
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::warning::Publishing skipped. Configure dedicated Cloudflare Actions credentials."
+            exit 0
+          fi
+          npx wrangler deploy
+          echo "published=yes" >> "$GITHUB_OUTPUT"
+      - if: steps.publish.outputs.published == 'yes'
+        run: npm run test:cf -- --public

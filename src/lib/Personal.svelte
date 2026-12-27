@@ -49,6 +49,16 @@
     sent = $state(false),
     left = $state(0),
     channel = $state(untrack(() => data.whatsapp) ? 'whatsapp' : 'sms')
+  let captcha = '',
+    captchaEl = $state<HTMLDivElement>()
+  let turn:
+    | {
+        render: (el: HTMLElement, opts: object) => string
+        reset: (id: string) => void
+        remove: (id: string) => void
+      }
+    | undefined
+  let widget: string | undefined
   let mounted = $state(false),
     busy = $state(false),
     error = $state(''),
@@ -145,7 +155,12 @@
   const print = () => window.print()
   async function send(ch: string) {
     await run(async () => {
-      await api('send', { phone, channel: ch })
+      try {
+        await api('send', { phone, channel: ch, captcha })
+      } finally {
+        captcha = ''
+        if (widget !== undefined) turn?.reset(widget)
+      }
       channel = ch
       sent = true
       left = 30
@@ -167,6 +182,26 @@
     let timer: ReturnType<typeof setInterval>
     if (login) {
       timer = setInterval(() => (left = Math.max(0, left - 1)), 1000)
+      if (data.siteKey) {
+        const start = () => {
+          if (!captchaEl) return
+          turn = (window as unknown as { turnstile: typeof turn }).turnstile
+          widget = turn?.render(captchaEl, {
+            sitekey: data.siteKey,
+            action: 'login',
+            callback: (v: string) => (captcha = v),
+            'expired-callback': () => (captcha = ''),
+          })
+        }
+        if ('turnstile' in window) start()
+        else {
+          const script = document.createElement('script')
+          script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
+          script.onload = start
+          script.onerror = () => (error = 'Verification unavailable. Please reload.')
+          document.head.appendChild(script)
+        }
+      }
     }
     if (checkout) {
       key = sessionStorage.getItem('checkout') || crypto.randomUUID()
@@ -192,7 +227,10 @@
           void loadOrders().catch(() => (error = 'Refresh failed'))
       }, 20000)
     }
-    return () => clearInterval(timer)
+    return () => {
+      clearInterval(timer)
+      if (widget !== undefined) turn?.remove(widget)
+    }
   })
   async function logout(all = false) {
     await run(async () => {
@@ -361,6 +399,7 @@
       </label>
       {#if import.meta.env.DEV && data.local}<small>Local OTP · 246810</small>{/if}
     {/if}
+    {#if data.siteKey}<div bind:this={captchaEl}></div>{/if}
     {#if data.auth}<button class="btn" disabled={!mounted || busy}>
         {sent ? 'Verify' : 'Send code'}
       </button>

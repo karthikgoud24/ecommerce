@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
+import cloudflareAdapter from '@sveltejs/adapter-cloudflare'
 import amplifyAdapter from '@aws-amplifygen3/adapter-sveltekit'
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte'
 const options: import('@sveltejs/kit/vite').Config = {
@@ -20,17 +21,36 @@ const options: import('@sveltejs/kit/vite').Config = {
   },
 }
 import { sveltekit } from '@sveltejs/kit/vite'
-import { defineConfig } from 'vite'
+import { defineConfig, normalizePath } from 'vite'
+import { resolve } from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
 const demoFile = '.local/admin-demo'
 const demoOrigin = existsSync(demoFile) ? readFileSync(demoFile, 'utf8').trim() : ''
 const demoHosts = /^https:\/\/[a-z0-9-]+-5173\.[a-z0-9]+\.devtunnels\.ms$/.test(demoOrigin)
   ? [new URL(demoOrigin).hostname]
   : []
-export default defineConfig({
-  plugins: [tailwindcss(), sveltekit(options)],
-  server: {
-    allowedHosts: demoHosts,
-    fs: { deny: ['**/.local/**', '**/.env*', '**/.git/**', '**/*.pem', '**/.dev.vars*'] },
-  },
+export default defineConfig(({ mode }) => {
+  if (mode === 'cloudflare') {
+    options.adapter = cloudflareAdapter()
+    for (const name of ['frame-src', 'script-src', 'connect-src'] as const) {
+      options.csp!.directives![name]!.push('https://challenges.cloudflare.com')
+    }
+  }
+  return {
+    plugins: [tailwindcss(), sveltekit(options)],
+    server: {
+      allowedHosts: demoHosts,
+      fs: {
+        deny: [
+          normalizePath(resolve('.local')) + '/**',
+          '**/.secrets/**',
+          '**/.aws/**',
+          '**/.env*',
+          '**/.git/**',
+          '**/*.pem',
+          '**/.dev.vars*',
+        ],
+      },
+    },
+  }
 })

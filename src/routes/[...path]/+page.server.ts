@@ -1,5 +1,5 @@
 import { error, redirect, type RequestEvent } from '@sveltejs/kit'
-import { catalog, origin, local, live, loginReady, cfg } from '../../lib/server/db'
+import { catalog, origin, local, indexable, worker, loginReady, cfg } from '../../lib/server/db'
 import { empty } from '../../lib/model'
 export async function load({ url, params }: RequestEvent) {
   const path = params.path || ''
@@ -53,7 +53,8 @@ export async function load({ url, params }: RequestEvent) {
     offline: !result,
     origin: origin() || url.origin,
     local,
-    live: live(),
+    live: indexable(),
+    siteKey: worker && loginReady() ? cfg().TURNSTILE_SITE : undefined,
     whatsapp: !!(local || cfg().WHATSAPP_CHANNEL),
     auth: !!loginReady(),
     params: Object.fromEntries(url.searchParams),

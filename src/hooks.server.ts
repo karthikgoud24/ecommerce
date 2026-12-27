@@ -1,7 +1,8 @@
 import type { Handle, HandleServerError } from '@sveltejs/kit/hooks'
 const dev = import.meta.env.DEV
-import { live, local, origin } from './lib/server/db'
-export const handle: Handle = async ({ event, resolve }) => {
+import { live, local, origin, indexable, withDatabase } from './lib/server/db'
+export const handle: Handle = (args) => withDatabase(async () => serve(args))
+const serve: Handle = async ({ event, resolve }) => {
   const { url, request } = event
   const base = dev ? url.origin : origin()
   if (
@@ -36,7 +37,7 @@ export const handle: Handle = async ({ event, resolve }) => {
     !h.has('set-cookie')
   if (!publicImage) h.set('cache-control', 'private, no-store')
   if (
-    !live() ||
+    !indexable() ||
     !base ||
     url.search ||
     /\/(admin|account|login|checkout|orders|cart|confirmation|api|search|receipt|profile|addresses|favourites)(\/|$)/.test(

@@ -23,7 +23,11 @@
     "restore": "node --env-file-if-exists=.env scripts/manage.mjs restore",
     "restore:test": "node scripts/restore-test.mjs",
     "types:db": "node scripts/types.mjs",
-    "quality": "npm run lint && npm run format:check && npm run check && npm test && npm run db:test && npm run restore:test && npm run test:e2e && npm run build"
+    "quality": "npm run lint && npm run format:check && npm run check && npm test && npm run db:test && npm run restore:test && npm run test:e2e && npm run build",
+    "build:cf": "vite build --mode cloudflare",
+    "preview:cf": "wrangler dev --local",
+    "deploy:cf": "npm run build:cf && wrangler deploy",
+    "test:cf": "node scripts/check-cloudflare.mjs"
   },
   "dependencies": {
     "@aws-amplifygen3/auth-js": "1.0.0",
@@ -43,6 +47,7 @@
     "@axe-core/playwright": "4.14.1",
     "@opentelemetry/api": "1.10.0",
     "@playwright/test": "1.66.1",
+    "@sveltejs/adapter-cloudflare": "9.1.0",
     "@sveltejs/kit": "3.7.0",
     "@sveltejs/vite-plugin-svelte": "7.4.0",
     "@tailwindcss/vite": "4.3.5",
@@ -61,7 +66,8 @@
     "typescript": "6.0.3",
     "typescript-eslint": "8.77.0",
     "vite": "8.4.6",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "wrangler": "4.177.0"
   },
   "overrides": {
     "@aws-amplifygen3/auth-js": {

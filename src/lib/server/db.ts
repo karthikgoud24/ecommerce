@@ -1,4 +1,7 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 const dev = import.meta.env.DEV
+export const worker = import.meta.env.MODE === 'cloudflare'
+export const indexable = () => !worker && live()
 import type { RequestEvent } from '@sveltejs/kit'
 import type { Catalogue } from '../model'
 export const cfg = () => process.env
@@ -15,15 +18,18 @@ export function origin() {
   return ''
 }
 export const ready = () =>
-  local || Boolean(cfg().AMPLIFY_BACKEND_URL || cfg().AMPLIFY_BACKEND_BRANCH_ARN)
+  local ||
+  (worker
+    ? Boolean(cfg().CF_DATABASE_URL)
+    : Boolean(cfg().AMPLIFY_BACKEND_URL || cfg().AMPLIFY_BACKEND_BRANCH_ARN))
 export const loginReady = () =>
   local ||
-  (live() &&
+  ((worker ? cfg().STAGE === 'cloudflare' && cfg().TURNSTILE_SECRET && cfg().TURNSTILE_SITE : live()) &&
     ready() &&
     cfg().MSG91_KEY &&
     cfg().MSG91_WIDGET &&
     origin() &&
-    cfg().OTP_PROTECTION_VERIFIED === 'yes' &&
+    (worker || cfg().OTP_PROTECTION_VERIFIED === 'yes') &&
     cfg().SMS_CHANNEL &&
     cfg().OTP_VERIFIED === 'yes')
 export const random = () => crypto.randomUUID() + crypto.randomUUID()
@@ -49,14 +55,43 @@ export async function rpc<T = unknown>(op: string, p: unknown = {}, secret = '')
 }
 import { config as gateway } from './gateway'
 import pg from 'pg'
-import { createDatabaseConnector } from '@aws-amplifygen3/db-js'
+// Sockets belong to a single Worker request. The upstream pool handles reuse.
+const requests = new AsyncLocalStorage<{ pool?: pg.Pool }>()
+export async function withDatabase<T>(run: () => Promise<T>) {
+  if (!worker) return run()
+  const scope: { pool?: pg.Pool } = {}
+  try {
+    return await requests.run(scope, run)
+  } finally {
+    await scope.pool?.end()
+  }
+}
 let pool: Promise<pg.Pool> | undefined
 async function connect() {
+  const { createDatabaseConnector } = await import('@aws-amplifygen3/db-js')
   const config = await createDatabaseConnector().pgConfig()
   return new pg.Pool({ ...config, max: 3 })
 }
 export async function database() {
   if (import.meta.env.DEV && local) return (await import('./dev')).db
+  if (worker) {
+    const scope = requests.getStore()
+    const url = cfg().CF_DATABASE_URL
+    if (!scope || !url) throw Error('UNAVAILABLE')
+    const connection = new URL(url)
+    if (!['postgres:', 'postgresql:'].includes(connection.protocol)) throw Error('UNAVAILABLE')
+    // Discard URL parameters that could override certificate validation.
+    connection.search = ''
+    const localDB =
+      connection.hostname === '127.0.0.1' && connection.port === '55449' && cfg().STAGE === 'local'
+    return (scope.pool ??= new pg.Pool({
+      connectionString: connection.href,
+      ssl: localDB ? false : { rejectUnauthorized: true },
+      max: 1,
+      connectionTimeoutMillis: 8000,
+      query_timeout: 12000,
+    }))
+  }
   return (pool ??= connect().catch((error) => {
     pool = undefined
     throw error

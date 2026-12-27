@@ -11,6 +11,7 @@ export function configuration(env = process.env, dev = import.meta.env.DEV) {
     RAZORPAY_MODE: mode,
   } = env
   if (
+    (import.meta.env.MODE === 'cloudflare' && mode !== 'test') ||
     !key ||
     !secret ||
     !webhook ||

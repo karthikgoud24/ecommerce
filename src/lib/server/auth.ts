@@ -1,5 +1,6 @@
 import type { RequestEvent } from '@sveltejs/kit'
-import { cfg, local, loginReady, cookie, hash, random, rpc } from './db'
+import { timingSafeEqual } from 'node:crypto'
+import { cfg, local, worker, origin, loginReady, cookie, hash, random, rpc } from './db'
 import type { Tables } from './database.generated'
 import { phone } from '../model'
 import { z } from 'zod'
@@ -39,11 +40,32 @@ export async function otp(e: RequestEvent, op: string, p: unknown) {
           .string()
           .transform(phone)
           .pipe(z.string().regex(/^[6-9]\d{9}$/)),
+        captcha: z.string().max(2048).optional(),
         channel: z.enum(['sms', 'whatsapp']),
       })
       .parse(p)
     const primary = local || cfg().WHATSAPP_CHANNEL ? 'whatsapp' : 'sms'
     if (input.channel === 'whatsapp' && primary !== 'whatsapp') throw Error('UNAVAILABLE')
+    if (worker) {
+      if (!input.captcha) throw Error('CAPTCHA')
+      const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+        method: 'POST',
+        body: new URLSearchParams({
+          secret: cfg().TURNSTILE_SECRET!,
+          response: input.captcha,
+          remoteip: e.getClientAddress(),
+        }),
+        signal: AbortSignal.timeout(6000),
+      })
+      const result = (await response.json()) as { success: boolean; action: string; hostname: string }
+      if (
+        !response.ok ||
+        !result.success ||
+        result.action !== 'login' ||
+        result.hostname !== new URL(origin()).hostname
+      )
+        throw Error('CAPTCHA')
+    }
     const secret = random(),
       h = await hash(secret)
     const prev = await rpc<string>(
@@ -96,7 +118,6 @@ export async function otp(e: RequestEvent, op: string, p: unknown) {
   cookie(e, 'customer', session, 2592000)
   return true
 }
-import { createClient } from '@aws-amplifygen3/backend-client-js'
 import { TOTP } from 'otpauth'
 async function identity() {
   if (import.meta.env.DEV && local) return (await import('./dev')).owner().id as string
@@ -121,7 +142,19 @@ export async function ownerLogin(e: RequestEvent, op: string, p: unknown) {
         await issueOwner(e, 'demo.' + token)
         return { signedIn: true }
       }
+    } else if (worker) {
+      const expected = cfg().CF_OWNER_PASSWORD_SHA256
+      if (
+        !expected ||
+        !/^[a-f0-9]{64}$/.test(expected) ||
+        !cfg().OWNER_TOTP_SECRET ||
+        !timingSafeEqual(Buffer.from(await hash(input.password)), Buffer.from(expected)) ||
+        input.email.toLowerCase() !== cfg().CF_OWNER_EMAIL?.toLowerCase()
+      )
+        throw Error('DENIED')
+      factor = await identity()
     } else {
+      const { createClient } = await import('@aws-amplifygen3/backend-client-js')
       const client = createClient(cfg().AMPLIFY_BACKEND_URL!, cfg().AMPLIFY_BACKEND_PUBLISHABLE_KEY!)
       const { data, error } = await client.auth.signIn.email(input)
       if (

@@ -6,7 +6,7 @@ import { resolve } from 'node:path'
 export const dir = resolve('.local')
 export const config = () => ({
   host: '127.0.0.1',
-  port: 55439,
+  port: 55449,
   user: 'shore',
   password: fs.readFileSync(dir + '/pw', 'utf8').trim(),
   database: process.env.SHORE_E2E === 'yes' ? 'shore_e2e' : 'postgres',
@@ -42,7 +42,7 @@ export async function cluster(stop = false) {
     )
   }
   if (!fs.existsSync(data + '/postmaster.pid'))
-    run(pg_ctl, '-l', dir + '/pg.log', '-o', '-h 127.0.0.1 -p 55439', '-w', 'start')
+    run(pg_ctl, '-l', dir + '/pg.log', '-o', '-h 127.0.0.1 -p 55449', '-w', 'start')
 }
 export const pool = () => new pg.Pool(config())
 export async function migrate(client) {
