@@ -25,7 +25,7 @@ select jsonb_build_object(
 $$;
 alter function public.market_api(text,jsonb,text) set schema market;
 revoke all on function market.market_api(text,jsonb,text) from public;
-create function public.market_api(op text,p jsonb default '{}',token text default '') returns jsonb language plpgsql security definer set search_path=pg_catalog,market as $$
+create function public.market_api(op text,p jsonb default '{}',token text default '') returns jsonb language plpgsql security invoker set search_path=pg_catalog,market as $$
 declare out_data jsonb;
 begin
 out_data:=market.market_api(op,p,token);
@@ -35,14 +35,5 @@ end if;
 return out_data;
 end$$;
 revoke all on function public.market_api(text,jsonb,text) from public;
-do $$begin
-if exists(select from pg_roles where rolname='service_role') then
-revoke all on function public.market_api(text,jsonb,text) from anon,authenticated;
-revoke all on function market.market_api(text,jsonb,text) from service_role;
-grant execute on function public.market_api(text,jsonb,text) to service_role;
-end if;
-if to_regclass('storage.objects') is not null then
-execute $p$create policy shore_private_writes on storage.objects as restrictive for all to anon,authenticated using (bucket_id <> 'catalogue') with check (bucket_id <> 'catalogue')$p$;
-end if;
-end$$;
+
 reset search_path;

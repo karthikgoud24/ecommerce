@@ -1,11 +1,18 @@
 import type { Handle, HandleServerError } from '@sveltejs/kit/hooks'
 const dev = import.meta.env.DEV
-import { live, origin } from './lib/server/db'
+import { live, local, origin } from './lib/server/db'
 export const handle: Handle = async ({ event, resolve }) => {
   const { url, request } = event
   const base = dev ? url.origin : origin()
   if (
     !['GET', 'HEAD'].includes(request.method) &&
+    !(request.method === 'POST' && url.pathname === '/api/payments/webhook') &&
+    !(
+      import.meta.env.DEV &&
+      local &&
+      url.pathname.startsWith('/api/') &&
+      (await import('./lib/server/dev')).forwardedDemo(event)
+    ) &&
     (request.headers.get('origin') !== base ||
       url.origin !== base ||
       !base ||

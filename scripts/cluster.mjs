@@ -52,14 +52,17 @@ export async function migrate(client) {
       'create table if not exists public.shore_versions(version text primary key);revoke all on public.shore_versions from public',
     )
     for (const name of fs
-      .readdirSync('supabase/migrations')
+      .readdirSync('migrations')
       .filter((n) => n.endsWith('.sql'))
       .sort()) {
-      if ((await client.query('select 1 from public.shore_versions where version=$1', [name])).rowCount)
+      const version = name.replace(/^\d{14}_/, '')
+      if (
+        (await client.query('select 1 from public.shore_versions where version=$1', [version])).rowCount
+      )
         continue
       console.log('Applying', name)
-      await client.query(fs.readFileSync('supabase/migrations/' + name, 'utf8'))
-      await client.query('insert into public.shore_versions values($1)', [name])
+      await client.query(fs.readFileSync('migrations/' + name, 'utf8'))
+      await client.query('insert into public.shore_versions values($1)', [version])
     }
     await client.query('commit')
   } catch (e) {

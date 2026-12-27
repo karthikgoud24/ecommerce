@@ -10,7 +10,9 @@ for (const r of rows)
   (cols[r.table_name] ??= []).push(
     r.column_name +
       ': ' +
-      ({ int4: 'number', int8: 'string', bool: 'boolean', jsonb: 'Json' }[r.udt_name] || 'string') +
+      ({ bytea: 'Uint8Array', int4: 'number', int8: 'string', bool: 'boolean', jsonb: 'Json' }[
+        r.udt_name
+      ] || 'string') +
       (r.is_nullable === 'YES' ? ' | null' : ''),
   )
 fs.writeFileSync(

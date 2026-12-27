@@ -158,6 +158,12 @@ export type Bill = {
 }
 export type Payment = { created: string; method: string; amount: number; reference: string }
 export type Order = {
+  payment_state: string | null
+  payment_error: string | null
+  gateway_id: string | null
+  gateway_method: string | null
+  capture_id: string | null
+  hold_until: string | null
   id: string
   customer: string
   ref: string
@@ -218,6 +224,7 @@ export const labels: Record<string, string> = {
   fry: 'Fry cut',
   curry: 'Curry cut',
   boneless: 'Boneless',
+  razorpay: 'Pay online with Razorpay',
   cash: 'Cash',
   upi: 'UPI',
   placed: 'Placed',

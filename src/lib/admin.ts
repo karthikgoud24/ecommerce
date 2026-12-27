@@ -22,6 +22,7 @@ export const tabs = [
   'reports',
   'settings',
   'audit',
+  'payments',
 ]
 export const pack = () =>
   ({
@@ -148,6 +149,7 @@ export function reports(db: Dashboard, start: string, end: string) {
     const metrics = {
       Booked: 0,
       Outstanding: 0,
+      Online: 0,
       Cash: 0,
       UPI: 0,
       Refunded: 0,
@@ -164,8 +166,15 @@ export function reports(db: Dashboard, start: string, end: string) {
     }
     for (const { sku: id, subtotal } of data.sku.filter(insideDay)) sku[id] = (sku[id] || 0) + subtotal
     for (const entry of data.cashbook.filter(insideDay))
-      metrics[entry.method === 'cash' ? 'Cash' : entry.method === 'upi' ? 'UPI' : 'Refunded'] +=
-        entry.amount
+      metrics[
+        entry.method === 'razorpay'
+          ? 'Online'
+          : entry.method === 'cash'
+            ? 'Cash'
+            : entry.method === 'upi'
+              ? 'UPI'
+              : 'Refunded'
+      ] += entry.amount
     const bins = db.batches.filter((b) => inside(b.received))
     metrics.Purchases = bins.reduce((s, b) => s + (b.cost || 0), 0)
     return {
@@ -202,6 +211,7 @@ export function reports(db: Dashboard, start: string, end: string) {
     metrics: {
       Booked: revenue,
       Outstanding: valid.reduce((s, o) => s + o.total - o.paid, 0),
+      Online: payments.filter((p) => p.method === 'razorpay').reduce((s, p) => s + p.amount, 0),
       Cash: payments.filter((p) => p.method === 'cash').reduce((s, p) => s + p.amount, 0),
       UPI: payments.filter((p) => p.method === 'upi').reduce((s, p) => s + p.amount, 0),
       Refunded: db.orders

@@ -56,7 +56,6 @@ export async function load({ url, params }: RequestEvent) {
     live: live(),
     whatsapp: !!(local || cfg().WHATSAPP_CHANNEL),
     auth: !!loginReady(),
-    siteKey: cfg().TURNSTILE_SITE || '',
     params: Object.fromEntries(url.searchParams),
     path: url.pathname,
   }

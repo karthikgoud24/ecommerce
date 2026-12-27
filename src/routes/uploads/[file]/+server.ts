@@ -1,6 +1,16 @@
+import { database, local } from '../../../lib/server/db'
 import { error, type RequestHandler } from '@sveltejs/kit'
 export const GET: RequestHandler = async ({ params }) => {
-  if (import.meta.env.DEV && /^[\da-f-]{36}\.webp$/.test(params.file || '')) {
+  if (!local && /^[\da-f-]{36}\.webp$/.test(params.file || '')) {
+    const { rows } = await (
+      await database()
+    ).query('select image from market.images where file=$1', [params.file])
+    if (rows.length)
+      return new Response(new Uint8Array(rows[0].image), {
+        headers: { 'content-type': 'image/webp', 'cache-control': 'public,max-age=31536000,immutable' },
+      })
+  }
+  if (import.meta.env.DEV && local && /^[\da-f-]{36}\.webp$/.test(params.file || '')) {
     const fs = await import('node:fs')
     const path = '.local/uploads/' + params.file
     if (fs.existsSync(path))

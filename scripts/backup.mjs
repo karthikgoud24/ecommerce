@@ -1,9 +1,8 @@
 import { gzipSync, gunzipSync } from 'node:zlib'
 import fs from 'node:fs'
-import { join } from 'node:path'
 import { migrate } from './cluster.mjs'
 const tables =
-  'settings owners customers addresses categories products redirects photos variants batches carts merges favourites zones slots coupons orders order_items allocations ledger redemptions events payments refunds reviews tickets audit'.split(
+  'settings images owners customers addresses categories products redirects photos variants batches carts merges favourites zones slots coupons orders order_items allocations ledger redemptions events payments refunds gateway_returns gateway_log reviews tickets audit'.split(
     ' ',
   )
 const versions = async (db) =>
@@ -68,46 +67,5 @@ export async function restore(db, file) {
   } catch (e) {
     await db.query('rollback')
     throw e
-  }
-}
-export async function photos(folder, put = false) {
-  const { SUPABASE_URL, SERVICE_KEY } = process.env
-  if (!SUPABASE_URL?.startsWith('https://') || !SERVICE_KEY) throw Error('Storage config missing')
-  const base = SUPABASE_URL + '/storage/v1/object/'
-  const headers = {
-    apikey: SERVICE_KEY,
-    ...(SERVICE_KEY.startsWith('ey') ? { authorization: 'Bearer ' + SERVICE_KEY } : {}),
-  }
-  const request = async (path, body, ctype) => {
-    const r = await fetch(base + path, {
-      headers: { ...headers, 'Content-Type': ctype || 'application/json' },
-      method: body ? 'POST' : 'GET',
-      body,
-    })
-    if (!r.ok) throw Error('Storage request failed ' + r.status)
-    return r
-  }
-  if (put) {
-    for (const file of fs.readdirSync(folder).filter((f) => /^[a-f0-9-]{36}\.webp$/.test(f)))
-      await request('catalogue/' + file, fs.readFileSync(join(folder, file)), 'image/webp')
-    return
-  }
-  fs.mkdirSync(folder, { mode: 0o700 })
-  for (let offset = 0; ; offset += 100) {
-    const list = await (
-      await request(
-        'list/catalogue',
-        JSON.stringify({ prefix: '', limit: 100, offset, sortBy: { column: 'name', order: 'asc' } }),
-      )
-    ).json()
-    for (const f of list) {
-      if (!/^[a-f0-9-]{36}\.webp$/.test(f.name)) throw Error('Unexpected storage path')
-      const r = await request('catalogue/' + f.name)
-      fs.writeFileSync(join(folder, f.name), Buffer.from(await r.arrayBuffer()), {
-        mode: 0o600,
-        flag: 'wx',
-      })
-    }
-    if (list.length < 100) break
   }
 }

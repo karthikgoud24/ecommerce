@@ -1,3 +1,7 @@
+# Historical test results
+
+These results predate the Amplify migration. See [current deployment instructions](DEPLOYMENT.md).
+
 # Delivery and launch status
 
 Updated 25 December 2026. Local implementation and verification are complete for the workflows below. Public launch is blocked.

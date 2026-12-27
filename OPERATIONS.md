@@ -35,48 +35,11 @@ PostgreSQL stores integer paise and integer raw units. Time instants use timesta
 
 The Worker calls the restricted public RPCs through server-only credentials. Anonymous pages read one batched catalogue. Private requests use hashed cookie lookups. The order function locks the customer, zone, coupon and affected inventory in a consistent sequence and writes all records in one transaction. Allocation uses earliest eligible sell-by first. Catalogue and account content is dynamic. Application responses use no-store to avoid stale stock and private content leakage. No synthetic keep-alive job runs.
 
-## Backup, restore and recovery
+## Recovery
 
-Use an encrypted workstation and a restricted directory. CLI backup exports carry customer and address information. Keep them outside Git and public storage. Adopt a retention window with the owner. Repeat daily and before bulk changes. On Free, plan for manual [Supabase backups](https://supabase.com/docs/guides/platform/backups).
+Use the Amplify backend recovery tools for the affected branch. Verify inventory, orders, payments and image counts in isolation before reopening. The embedded backup and restore scripts use a separate local migration ledger. Do not run them against Amplify.
 
-```powershell
-npm run backup -- backups/store.json.gz
-npm run photos -- backups/photos
-npm run restore:test
-```
-
-Use new names for each backup. The gzip export uses a repeatable-read snapshot of business relations and migration versions. Sessions, challenges, rate buckets, Auth credentials and image bytes are excluded. Photos are a separate Storage export. Record the source revision and project. The local restore test creates a fresh DB, runs the matching migrations, restores the rows and sequences, checks counts, totals and stock and refuses a second restore into the same target.
-
-For an authorised recovery drill use **only a fresh, isolated project** and matching code revision. Configure the new database and Storage credentials and STAGE=restore. Confirm both projects are distinct. Run the following.
-
-```powershell
-npm run restore -- backups/store.json.gz
-npm run restore-photos -- backups/photos
-```
-
-The restored shop is closed and all owner records are disabled. Provision a new Auth identity, re-enrol TOTP and update the allowlist. On a new Storage host update the old public photo URLs in products, logo and cover to the new project and validate each photo. Compare orders, reservations, receipts and the latest audit records. Reconcile the time since the backup manually. If recovery is necessary, authorise the cutover separately.
-
-For lost MFA or a replacement owner, verify ownership through trusted Supabase project access first. Pause ordering, revoke Supabase sessions, disable the previous owner and invalidate application sessions from the trusted SQL editor.
-
-```sql
-begin;
-update market.settings set doc = doc || '{"enabled":false}';
-update market.owners set active=false, epoch=epoch+1, enroll_until=null where active;
-delete from market.sessions where owner_id is not null;
-commit;
-```
-
-Use a new confirmed owner identity and update OWNER_ID. For expired first enrolment only, verify no factor was registered, remove stale unverified factors in Supabase and re-open the private enrolment window for that verified identity for 30 minutes. On a suspected secret leak rotate the Worker secrets and audit access before reopening. Never log OTPs or full phone numbers. Share only the error ID when requesting help.
-
-## Capacity and cost review
-
-Provider pages checked on 25 December 2026. Recheck at activation. Account-level eligibility and spending are unverified.
-
-- [Workers Free pricing](https://developers.cloudflare.com/workers/platform/pricing/) gives 100,000 dynamic requests per day and 10 ms CPU per invocation. [Static asset requests](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/) are free. [Turnstile Free](https://developers.cloudflare.com/turnstile/plans/) allows 20 widgets. Check CPU, failures and request counts daily. Local wall-clock timings do not measure production CPU.
-- [Supabase Free](https://supabase.com/pricing) lists two active projects, a 500 MB database, 1 GB file storage, 5 GB egress, 5 GB cached egress and 50,000 monthly active users. Projects can pause after one week of inactivity. Resume through the project dashboard, check health, reconcile stock and test checkout before reopening.
-- [MSG91 Widget pricing](https://msg91.com/in/pricing/otpwidget) varies by channel and volume. Check [default setup eligibility](https://msg91.com/help/sendotp/how-to-integrate-the-new-login-with-otp-widget/msg91-otp-widget-subscription-) and [WhatsApp template restrictions](https://msg91.com/en/help/whatsapp/whatsapp-otp). A dedicated number can incur a [monthly platform fee](https://msg91.com/help/all-service-deductions-). Do not activate one or purchase credits without approval. Check the live per-send rate including tax, cap the account wallet where supported and set the daily limit. Count retry attempts separately.
-- Planning example using a measured cold mobile home transfer of about 484 KB, local fixture thumbnails of 18–27 KB each and six items. At 100 cold visits per day this is about 1.45 GB/month in client transfers. That excludes additional browsing. The live 960 px owner photos may be considerably larger. At six 90 KB photos × 100 visits × 30 days, uncached image transfer alone is about 1.62 GB from Storage. A browse page uses one catalogue RPC plus a session lookup for signed-in users. Ten dynamic requests per visit would mean roughly 1,000 Worker requests per day. With 20 new logins and five retries per day, plan for about 750 OTP attempts/month, priced per actual channel. These are estimates.
-- Review database size, file storage, egress by type, active users, Worker requests and CPU, failed sends and wallet balance each week. Investigate at 70% of a free quota. Reduce image sizes and polling first. Pause ordering before reliability suffers. Approve any upgrade separately. Domain registration and OTP usage are the intended launch expenses.
+For a compromised owner account, deactivate the matching market.owners row and increment its epoch to revoke sessions. Rotate the password and authenticator secret before restoring access.
 
 ## Content review before launch
 

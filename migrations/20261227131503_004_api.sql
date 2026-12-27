@@ -1,4 +1,4 @@
-create function public.market_api(op text,p jsonb default '{}',token text default '') returns jsonb language plpgsql security definer set search_path=pg_catalog,market set timezone='UTC' as $$
+create function public.market_api(op text,p jsonb default '{}',token text default '') returns jsonb language plpgsql security invoker set search_path=pg_catalog,market set timezone='UTC' as $$
 declare c uuid; own uuid; h text:=p->>'hash'; ph text:=p->>'phone'; ch challenges; a uuid; pair record; value_in int; d jsonb; sid uuid;
 begin
 case op
@@ -95,5 +95,5 @@ if exists(select from pg_roles where rolname=role_name) then
 execute format('revoke all on function public.market_api(text,jsonb,text) from %I',role_name);
 if to_regclass('public.shore_versions') is not null then execute format('revoke all on public.shore_versions from %I',role_name);end if;
 end if;end loop;
-if exists(select from pg_roles where rolname='service_role') then grant execute on function public.market_api(text,jsonb,text) to service_role;end if;
+
 end$$;

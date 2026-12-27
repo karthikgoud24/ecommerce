@@ -1,0 +1,14 @@
+.local/
+.env*
+.dev.vars*
+.secrets/
+.aws/
+amplify.local.json
+.wrangler/
+.svelte-kit/
+backups/
+test-results/
+playwright-report/
+static/uploads/
+*.log
+*.pem

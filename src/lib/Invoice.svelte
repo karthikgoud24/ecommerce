@@ -10,6 +10,7 @@
 
 <section class="panel stack">
   {#if order}<h2>{bill.shop} · {order.ref}</h2>
+    <p>Order receipt · {order.payment_state || label(order.status)} {order.capture_id || ''}</p>
     <p>{bill.contact || ''} {bill.location || ''} {bill.gst || ''}</p>{/if}
   <p>
     {bill.name} · {bill.phone}<br />{bill.pickup ? 'Shop pickup' : formatAddress(bill.address)}

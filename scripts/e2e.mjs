@@ -3,7 +3,12 @@ import pg from 'pg'
 import { seed } from './seed.mjs'
 import fs from 'node:fs'
 import { createServer } from 'vite'
-if (process.env.DATABASE_URL || process.env.SUPABASE_URL || process.env.SHORE_E2E !== 'yes')
+if (
+  process.env.DATABASE_URL ||
+  process.env.AMPLIFY_BACKEND_URL ||
+  process.env.AMPLIFY_BACKEND_BRANCH_ARN ||
+  process.env.SHORE_E2E !== 'yes'
+)
   throw Error('Browser tests only use the local fixture')
 const admin = new pg.Client({ ...config(), database: 'postgres' })
 await admin.connect()

@@ -1,5 +1,7 @@
 .svelte-kit
-.wrangler
+.amplify
+.secrets
+amplify.local.json
 .local
 node_modules
 test-results
@@ -7,3 +9,4 @@ playwright-report
 package-lock.json
 static
 backups
+.wrangler

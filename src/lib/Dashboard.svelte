@@ -1,8 +1,25 @@
 <script lang="ts">
   import ThemeToggle from './ThemeToggle.svelte'
+  import Payments from './Payments.svelte'
   import { SvelteSet } from 'svelte/reactivity'
   import { onMount, untrack } from 'svelte'
-  import { Sun, ClipboardList, Fish, Boxes, Menu, ChevronRight, RefreshCw } from '@lucide/svelte'
+  import {
+    Sun,
+    ClipboardList,
+    Fish,
+    Boxes,
+    Menu,
+    ChevronRight,
+    RefreshCw,
+    Tags,
+    Users,
+    Truck,
+    Ticket,
+    ChartColumn,
+    Settings,
+    History,
+    LogOut,
+  } from '@lucide/svelte'
   import {
     day,
     api,
@@ -63,7 +80,7 @@
     z = $state(zone()),
     promo = $state(coupon()),
     cat = $state(category())
-  const settings = $state(untrack(() => initial.shop))
+  let settings = $state(untrack(() => ({ ...initial.shop, payments: [...initial.shop.payments] })))
   let preview = $state(false),
     checked = $state<string[]>([])
   let batch = $state({
@@ -148,6 +165,7 @@
       tone.stop(context.currentTime + 0.14)
     }
     db = data
+    if (tab === 'settings') settings = structuredClone(data.shop)
     updated = time(new Date().toISOString())
   }
   async function run(fn: () => Promise<void>) {
@@ -275,6 +293,12 @@
       ]),
     )
   }
+  function logout() {
+    return run(async () => {
+      await api('logout', {}, true)
+      location.replace('/admin/login')
+    })
+  }
   function print() {
     window.print()
   }
@@ -318,19 +342,49 @@
   <aside>
     <a class="brand" href="/admin"><img src="/fish.svg" alt="" width="48" />{db.shop.name}</a>
     {#each tabs as s, i}
-      {const Icon = $derived([Sun, ClipboardList, Fish, Boxes, Menu][i])}
-      <a class={{ selected: tab === s }} href={'/admin/' + s}>
+      {const Icon = $derived(
+        [
+          Sun,
+          ClipboardList,
+          Fish,
+          Boxes,
+          Menu,
+          Tags,
+          Users,
+          Truck,
+          Ticket,
+          ChartColumn,
+          Settings,
+          History,
+          ClipboardList,
+        ][i],
+      )}
+      <a
+        class={{ selected: tab === s, secondary: s === 'more' && tabs.slice(5).includes(tab) }}
+        aria-current={tab === s ? 'page' : undefined}
+        href={'/admin/' + s}
+      >
         {#if Icon}<Icon size={19} />{/if}{s}
       </a>{/each}
+    <button class="desktopLogout" onclick={logout}><LogOut size={19} />Sign out</button>
   </aside>
   <main inert={!updated}>
-    <div class="between noprint">
+    <div class="between noprint pageHeading">
       <h1>{tab}</h1>
       <div class="dashboardTools">
         <button
           aria-label="Refresh dashboard"
           title={updated || 'Refresh'}
-          onclick={() => run(fetchData)}
+          disabled={busy}
+          onclick={() => {
+            if (
+              tab === 'settings' &&
+              JSON.stringify(settings) !== JSON.stringify(db.shop) &&
+              !confirm('Discard unsaved settings and refresh?')
+            )
+              return
+            run(fetchData)
+          }}
         >
           <RefreshCw size={17} />
           <span>{updated?.split(', ').at(-1) || 'Refresh'}</span>
@@ -339,7 +393,8 @@
     </div>
     {#if !mode}{@render message()}{/if}
     {#if tab === 'today' || tab === 'reports'}
-      <div class="row">
+      <div class="row shopActions">
+        <span class="shopState">{db.shop.enabled ? 'Open' : 'Paused'}</span>
         <button
           class="btn"
           disabled={busy}
@@ -348,7 +403,7 @@
               save('settings', { ...db.shop, enabled: !db.shop.enabled })
           }}
         >
-          {db.shop.enabled ? 'Open · Pause shop' : 'Paused · Open shop'}
+          {db.shop.enabled ? 'Pause shop' : 'Open shop'}
         </button><a href="/admin/settings">Setup</a><button class="outline" onclick={receive}>
           Receive batch
         </button>
@@ -359,7 +414,7 @@
             No new orders
           </p>{/each}
         <div class="panel">
-          <h3>Upcoming & preparation</h3>
+          <h3>Upcoming orders</h3>
           {#each db.orders
             .filter((o) => actions(o).length && o.status !== 'placed')
             .sort((a, b) => a.starts.localeCompare(b.starts)) as o}{@render row(o)}{:else}<p>
@@ -379,16 +434,17 @@
           </p>{/each}
       {/if}
       <h2>Business summary</h2>
-      <div class="fields">
+      <div class="fields dateFields">
         <label>From<input type="date" bind:value={start} /></label><label>
           Through<input type="date" bind:value={end} />
         </label>
       </div>
-      <p>Previous period shown below each total. All dates use IST.</p>
+      {#if !start || !end || start > end}<p class="warn">Choose a valid date range.</p>{/if}
+      <p class="muted">Each total includes a comparison with the previous period. All dates use IST.</p>
       <div class="metrics">
         {#each Object.entries(sales.metrics) as [k, n]}<div class="panel">
             {k}
-            <h2>{money(n)}</h2>
+            <strong>{money(n)}</strong>
             <small>{money(comparison?.metrics[k as keyof typeof sales.metrics] || 0)} previous</small>
           </div>{/each}
       </div>
@@ -404,7 +460,7 @@
               <td>{s}</td><td>{money(n)}</td><td>
                 <progress max={Math.max(1, sales.metrics.Booked)} value={n}></progress>
               </td>
-            </tr>{/each}
+            </tr>{:else}<tr><td colspan="3">No daily sales for these dates.</td></tr>{/each}
         </tbody>
       </table>
       <h2>Top SKUs</h2>
@@ -431,6 +487,7 @@
             Export report
           </button><button onclick={print}>Print</button>
         </div>{/if}
+    {:else if tab === 'payments'}<Payments />
     {:else if tab === 'orders'}
       <div class="fields">
         <label>Search<input placeholder="Order, contact or customer" bind:value={query} /></label>
@@ -495,11 +552,14 @@
           </button>{/if}
       </div>
     {:else if tab === 'products'}
-      <div class="row">
-        <button class="btn" onclick={() => edit()}>Add fish</button><a href="/admin/categories">
+      <div class="row productActions">
+        <button class="btn" onclick={() => edit()}>Add fish</button><a
+          class="outline"
+          href="/admin/categories"
+        >
           Categories
         </a>
-        <button onclick={() => download('products.json', JSON.stringify(db.products))}>
+        <button class="outline" onclick={() => download('products.json', JSON.stringify(db.products))}>
           Export JSON
         </button>
         <label>
@@ -522,21 +582,29 @@
             </button>{/each}
         </div>{/if}
       {#each db.products.filter((p) => filter(p.name + p.aliases)) as p}
-        <div class="panel row">
-          <label><input type="checkbox" bind:group={checked} value={p.id} /> {p.name}</label><img
-            width="72"
-            height="54"
-            alt=""
-            src={p.photos[0]?.src || '/fish.svg'}
-          />
-          <span class="grow">{p.state} · {money(p.packs[0].price)} · {p.stock} raw</span>
-          <button onclick={() => edit(p)}>Edit</button><button onclick={() => edit(p, true)}>
-            Duplicate
-          </button>
-          <button class="outline" onclick={() => save('product', { ...p, sold: !p.sold })}>
-            {p.sold ? 'Restore' : 'Sold out'}
-          </button>
+        <div class="panel productRow">
+          <label>
+            <input type="checkbox" bind:group={checked} value={p.id} /><img
+              width="72"
+              height="54"
+              alt=""
+              src={p.photos[0]?.src || '/fish.svg'}
+            />{p.name}
+          </label>
+          <span class="productMeta">
+            {p.state} · {money(p.packs[0].price)} · {p.stock.toLocaleString('en-IN')}
+            {p.packs[0].basis === 'piece' ? 'pieces' : 'g'} available
+          </span>
+          <div class="row actions">
+            <button onclick={() => edit(p)}>Edit</button><button onclick={() => edit(p, true)}>
+              Duplicate
+            </button>
+            <button class="outline" onclick={() => save('product', { ...p, sold: !p.sold })}>
+              {p.sold ? 'Restore' : 'Sold out'}
+            </button>
+          </div>
         </div>
+      {:else}<p class="panel">No products found. Try a different name or add a fish.</p>
       {/each}
     {:else if tab === 'stock'}
       <button class="btn" onclick={receive}>Receive batch</button>
@@ -555,7 +623,7 @@
             Received {b.qty} · Available {b.available} · Reserved {b.committed} · Consumed {b.consumed} · Waste
             {b.wasted}
           </p>
-          <p>{b.notes}</p>
+          {#if b.notes}<p>{b.notes}</p>{/if}
           <button class="outline" onclick={() => reconcile(b)}>Reconcile count</button>
           <details>
             <summary>Ledger</summary>{#each db.ledger.filter((l) => l.batch === b.id) as entry}<p>
@@ -567,15 +635,7 @@
       {#each tabs.slice(5) as item}<a class="panel between" href={'/admin/' + item}>
           {item}<ChevronRight />
         </a>{/each}
-      <button
-        onclick={() =>
-          run(async () => {
-            await api('logout', {}, true)
-            location.replace('/admin/login')
-          })}
-      >
-        Sign out
-      </button>
+      <button class="outline" onclick={logout}>Sign out</button>
     {:else if tab === 'customers'}
       <label>Search by name or last four digits<input bind:value={query} /></label>
       {#each db.customers.filter((c) => filter(c.name + c.phone)) as c}
@@ -590,8 +650,9 @@
                 Resolve
               </button>{/if}
           {/each}
-        </details>{/each}
+        </details>{:else}<p class="panel">No matching customers.</p>{/each}
       <h2>Verified reviews</h2>
+      {#if !db.products.some((p) => p.reviews.length)}<p>No reviews yet.</p>{/if}
       {#each db.products as p}{#each p.reviews as r}<p>
             {p.name} · {r.rating} / 5 · {r.body}
           </p>{/each}{/each}
@@ -605,10 +666,16 @@
       >
         Add zone or pickup
       </button>
-      {#each db.zones as item}<div class="panel row">
-          <strong class="grow">{item.name} · {item.pin}</strong><span>
-            {item.slots[0] ? time(item.slots[0]) : 'No open slots'}
-          </span>
+      {#each db.zones as item}<div class="panel row zoneRow">
+          <div class="grow">
+            <strong>{item.name}{item.pin ? ' · ' + item.pin : ''}</strong><br /><small>
+              {item.paused
+                ? 'Paused'
+                : item.slots[0]
+                  ? 'Next slot · ' + time(item.slots[0])
+                  : 'No open slots'}
+            </small>
+          </div>
           <button
             onclick={() => {
               z = JSON.parse(JSON.stringify(item))
@@ -621,10 +688,12 @@
             {item.paused ? 'Resume' : 'Pause'}
           </button>
         </div>{/each}
-      <h2>Serviceability</h2>
-      <label>Locality<input bind:value={testArea} /></label><label>
-        PIN<input bind:value={testPin} />
-      </label>
+      <h2>Check delivery coverage</h2>
+      <div class="fields">
+        <label>Locality<input bind:value={testArea} /></label><label>
+          PIN<input bind:value={testPin} />
+        </label>
+      </div>
       {#if testPin}{#each db.zones.filter((a) => !a.paused && !a.pickup && a.pin === testPin && a.name.toLowerCase() === testArea
                 .trim()
                 .toLowerCase()) as match}<p>
@@ -647,7 +716,7 @@
             open('category')
           }}
         >
-          {item.name}
+          {item.name}<ChevronRight size={18} />
         </button>{/each}
     {:else if tab === 'promotions'}
       <button
@@ -666,12 +735,12 @@
             open('coupon')
           }}
         >
-          {item.code} · {item.state}
+          {item.code} · {item.state}<ChevronRight size={18} />
         </button>{/each}
     {:else if tab === 'audit'}
-      {#each db.audit as entry}<p>
-          {time(entry.created)} · {entry.action} · {entry.object || ''}
-        </p>{/each}
+      {#each db.audit as entry}<div class="auditLine">
+          <small>{time(entry.created)}</small><b>{entry.action}</b><span>{entry.object || ''}</span>
+        </div>{:else}<p>No recent activity.</p>{/each}
       <button
         onclick={() => {
           if (confirm('Revoke every owner session?'))
@@ -709,9 +778,11 @@
             approved messaging before opening.
           </p>
         </div>
-        <div class="fields">
+        <div class="fields settingsFields">
           {#each Object.entries(settingsText) as [title, k]}<label>
-              {title}<textarea bind:value={settings[k]}></textarea>
+              {title}{#if ['policy', 'about', 'faq', 'announcement', 'description'].includes(k)}
+                <textarea rows="4" bind:value={settings[k]}></textarea>
+              {:else}<input bind:value={settings[k]} />{/if}
             </label>{/each}
           <label>
             Logo<input type="file" accept="image/*" onchange={(e) => upload(e.currentTarget, 'logo')} />
@@ -730,7 +801,7 @@
           <label>Longitude<input type="number" step="any" bind:value={settings.lng} /></label>
         </div>
         <div class="row">
-          {#each ['cash', 'upi'] as k}<label>
+          {#each ['cash', 'upi', 'razorpay'] as k}<label>
               <input type="checkbox" value={k} bind:group={settings.payments} />
               {label(k)}
             </label>{/each}
@@ -755,7 +826,7 @@
       error = ''
     }}
   >
-    <div class="between noprint">
+    <div class="between noprint modalHeading">
       <h2>{mode}</h2>
       <button onclick={close}>Close</button>
     </div>
@@ -801,29 +872,33 @@
           </label><button onclick={() => save('assign', { ref, driver, internal }, true)}>
             Save notes
           </button>
-          <h3>Reconciliation</h3>
-          <p>Record verified transfers only. This does not move funds.</p>
-          <label>
-            Method<select bind:value={method}>
-              <option value="cash">Cash</option><option value="upi">UPI</option>
-            </select>
-          </label><label>
-            Amount in paise<input type="number" min="1" bind:value={amount} />
-          </label><label>Receipt reference<input bind:value={reference} /></label>
-          <div class="row">
-            <button
-              disabled={busy || !reference || amount <= 0 || amount > o.total - o.paid}
-              onclick={() => change(o, 'payment')}
-            >
-              Record payment
-            </button>
-            <button
-              disabled={busy || !reference || amount <= 0 || amount > o.paid - o.refunded}
-              onclick={() => change(o, 'refund')}
-            >
-              Record refund
-            </button>
-          </div>
+          {#if o.snapshot.payment === 'razorpay'}<a href={'/admin/payments?ref=' + o.ref}>
+              View online payment · {o.payment_state}
+            </a>{:else}
+            <h3>Reconciliation</h3>
+            <p>Record verified transfers only. This does not move funds.</p>
+            <label>
+              Method<select bind:value={method}>
+                <option value="cash">Cash</option><option value="upi">UPI</option>
+              </select>
+            </label><label>
+              Amount in paise<input type="number" min="1" bind:value={amount} />
+            </label><label>Receipt reference<input bind:value={reference} /></label>
+            <div class="row">
+              <button
+                disabled={busy || !reference || amount <= 0 || amount > o.total - o.paid}
+                onclick={() => change(o, 'payment')}
+              >
+                Record payment
+              </button>
+              <button
+                disabled={busy || !reference || amount <= 0 || amount > o.paid - o.refunded}
+                onclick={() => change(o, 'refund')}
+              >
+                Record refund
+              </button>
+            </div>
+          {/if}
           {#each o.events as entry}<p>
               {time(entry.created)} · {label(entry.status)} · {entry.reason || ''}
             </p>{/each}
@@ -1075,6 +1150,137 @@
   .admin main {
     padding: 32px 5% 100px;
   }
+  .pageHeading {
+    margin-bottom: 24px;
+  }
+  .pageHeading h1 {
+    margin: 0;
+    font-size: clamp(28px, 3.2vw, 42px);
+    overflow-wrap: normal;
+  }
+  .shopState {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--teal);
+    margin-right: auto;
+  }
+  .shopActions {
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--line);
+  }
+  .productActions {
+    margin-bottom: 20px;
+  }
+  .productActions label {
+    width: min(100%, 320px);
+    margin-left: auto;
+  }
+  .productRow {
+    display: grid;
+    align-items: center;
+    grid-template-columns: minmax(220px, 1fr) 1fr auto;
+    gap: 14px;
+    padding: 16px;
+  }
+  .productRow img {
+    width: 64px;
+    height: 54px;
+    border-radius: 8px;
+    object-fit: cover;
+    flex: none;
+  }
+  .productRow label {
+    font-size: 16px;
+  }
+  .productMeta {
+    font-size: 14px;
+    color: var(--muted);
+  }
+  .productMeta::first-letter {
+    text-transform: uppercase;
+  }
+  .actions {
+    gap: 8px;
+  }
+  .actions button,
+  .zoneRow button {
+    font-size: 14px;
+    border-radius: 9px;
+    padding: 8px 12px;
+    min-height: 44px;
+  }
+  .actions button:not(.outline),
+  .zoneRow button:not(.outline) {
+    background: var(--subtle);
+    border: 1px solid var(--line);
+  }
+  .actions button:hover,
+  .zoneRow button:hover,
+  aside a:not(.brand):hover,
+  .panel.between:hover,
+  .orderRow:hover {
+    background: var(--tint);
+    text-decoration: none;
+  }
+  .auditLine {
+    padding-block: 14px;
+    display: grid;
+    grid-template-columns: 160px 1fr 2fr;
+    gap: 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  .desktopLogout {
+    justify-content: flex-start;
+    padding: 10px 14px;
+    margin-top: auto;
+    border-top: 1px solid var(--line);
+  }
+  .admin .settingsFields {
+    grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr));
+    gap: 20px;
+    margin: 0;
+  }
+  .admin .settingsFields label {
+    align-self: start;
+  }
+  .admin .dateFields {
+    max-width: 510px;
+  }
+  .admin dialog .fields {
+    grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  }
+  .modalHeading {
+    position: sticky;
+    top: -22px;
+    padding-block: 10px;
+    background: var(--surface);
+    z-index: 1;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 16px;
+  }
+  .modalHeading h2,
+  .panel h2:first-child {
+    margin-top: 0;
+  }
+  .modalHeading h2 {
+    margin-bottom: 0;
+  }
+  dialog {
+    scroll-padding-top: 76px;
+  }
+  .panel p + p,
+  .panel h3 + p {
+    margin-top: 6px;
+  }
+  .stack > p + p {
+    margin-top: 0;
+  }
+  .panel.between {
+    width: 100%;
+    min-height: 56px;
+    text-align: left;
+    justify-content: space-between;
+  }
   .dashboardTools {
     display: flex;
     align-items: center;
@@ -1094,6 +1300,11 @@
     }
   }
   aside {
+    position: sticky;
+    align-self: start;
+    top: 0;
+    height: 100dvh;
+    overflow-y: auto;
     background: var(--surface);
     border-right: 1px solid var(--line);
     padding: 20px;
@@ -1101,8 +1312,7 @@
     flex-direction: column;
     gap: 4px;
   }
-  aside a:not(.brand),
-  .panel.between {
+  aside a:not(.brand) {
     text-transform: capitalize;
     color: var(--ink);
     padding: 10px 14px;
@@ -1116,6 +1326,9 @@
     margin: 12px 0 28px;
     font-size: 20px;
   }
+  aside .brand img {
+    width: 44px;
+  }
   aside .selected {
     background: var(--tint);
     color: var(--teal);
@@ -1124,8 +1337,11 @@
     display: none;
   }
   h1,
-  h2 {
+  .modalHeading h2,
+  a.panel.between {
     text-transform: capitalize;
+  }
+  h2 {
     margin: 20px 0 12px;
   }
   .metrics,
@@ -1137,6 +1353,22 @@
   }
   .metrics .panel {
     margin: 0;
+    display: grid;
+    gap: 5px;
+    font-weight: 600;
+    font-size: 14px;
+    padding: 16px;
+  }
+  .metrics strong {
+    font-size: clamp(20px, 2vw, 28px);
+    letter-spacing: -0.03em;
+  }
+  .metrics small {
+    font-weight: 450;
+    font-size: 13px;
+  }
+  .fields {
+    align-items: end;
   }
   .admin dialog {
     width: min(660px, 100%);
@@ -1144,7 +1376,14 @@
   }
   table {
     width: 100%;
+    table-layout: fixed;
     text-align: left;
+  }
+  th,
+  td {
+    border-bottom: 1px solid var(--line);
+    padding: 10px 4px;
+    font-size: 14px;
   }
   .orderRow {
     display: flex;
@@ -1162,7 +1401,37 @@
     cursor: pointer;
     min-height: 44px;
   }
+  @media (max-width: 1110px) {
+    .productRow {
+      grid-template-columns: 1fr auto;
+      gap: 6px 12px;
+    }
+    .actions {
+      grid-column: 2;
+      grid-row: 1 / 3;
+    }
+  }
   @media (max-width: 850px) {
+    .desktopLogout {
+      display: none;
+    }
+    .auditLine {
+      grid-template-columns: 1fr;
+      gap: 3px;
+    }
+    .productActions label {
+      width: 100%;
+    }
+    .productActions {
+      gap: 10px;
+    }
+    .productActions :is(button, a) {
+      padding-inline: 10px;
+      font-size: 14px;
+    }
+    .pageHeading {
+      margin-bottom: 18px;
+    }
     .admin {
       display: block;
     }
@@ -1173,20 +1442,24 @@
       align-items: center;
       gap: 8px 16px;
     }
-    .admin .panel.row label {
-      flex: 1 0 50%;
-    }
     .admin main {
       padding: 14px 16px 120px;
     }
     aside {
       position: fixed;
+      top: auto;
+      height: auto;
+      border-right: 0;
       bottom: 0;
       z-index: 4;
       flex-direction: row;
       width: 100%;
       padding: 8px 4px calc(8px + env(safe-area-inset-bottom));
       border-top: 1px solid var(--line);
+    }
+    aside .secondary {
+      background: var(--tint);
+      color: var(--teal);
     }
     aside a:not(.brand),
     aside a:nth-child(6) {
@@ -1209,6 +1482,78 @@
     }
     h2 {
       font-size: 22px;
+    }
+  }
+  @media (max-width: 600px) {
+    .modalHeading {
+      top: -16px;
+    }
+    .productRow {
+      grid-template-columns: 1fr;
+      padding: 14px;
+      gap: 10px;
+    }
+    .actions {
+      grid-column: auto;
+      grid-row: auto;
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+    }
+    .actions button {
+      padding-inline: 2px;
+      font-size: 13px;
+    }
+    .shopActions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .shopActions :is(a, button) {
+      font-size: 14px;
+      padding-inline: 5px;
+      justify-content: center;
+    }
+    .shopActions a {
+      grid-column: 1;
+      grid-row: 2;
+    }
+    .shopState {
+      margin: auto;
+    }
+    .admin .dateFields {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .dateFields input {
+      padding-inline: 5px;
+      font-size: 14px;
+    }
+    .admin .zoneRow .grow {
+      flex: 1 1 100%;
+    }
+    .zoneRow button {
+      flex: 1;
+    }
+    .productActions :is(button, a) {
+      flex: 1;
+      padding-inline: 3px;
+      font-size: 13px;
+    }
+  }
+  @media (max-width: 410px) {
+    .dashboardTools button span {
+      display: none;
+    }
+    .dashboardTools {
+      gap: 2px;
+    }
+  }
+  @media (max-width: 355px) {
+    .pageHeading h1 {
+      font-size: 25px;
+    }
+    .admin .dateFields {
+      grid-template-columns: 1fr;
     }
   }
   @media print {

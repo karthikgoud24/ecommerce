@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
+  import OnlinePayment from './OnlinePayment.svelte'
   import { preventDefault } from 'svelte/legacy'
 
   import { onMount } from 'svelte'
@@ -47,9 +48,7 @@
     code = $state(''),
     sent = $state(false),
     left = $state(0),
-    captcha = '',
-    channel = $state(untrack(() => data.whatsapp) ? 'whatsapp' : 'sms'),
-    captchaEl = $state<HTMLDivElement>()
+    channel = $state(untrack(() => data.whatsapp) ? 'whatsapp' : 'sms')
   let mounted = $state(false),
     busy = $state(false),
     error = $state(''),
@@ -89,8 +88,7 @@
     body = $state(''),
     rating = $state(5),
     review = $state('')
-  let geo = $state(''),
-    channelError = $state(false)
+  let geo = $state('')
   const addr = $derived(me?.addresses.find((a) => a.id === selected))
   const zone = $derived(
     zones.find(
@@ -129,7 +127,6 @@
     )
       ? params.next
       : ''
-  let turn: { render: (el: HTMLElement, opts: object) => void; reset: () => void }
   async function run(fn: () => Promise<void>) {
     if (busy) return
     busy = true
@@ -141,7 +138,6 @@
       error = explain(e)
       if (e instanceof Error && e.message === 'AUTH')
         location.assign(url('login') + '?next=' + encodeURIComponent(data.path))
-      if (login) turn?.reset()
     } finally {
       busy = false
     }
@@ -149,12 +145,11 @@
   const print = () => window.print()
   async function send(ch: string) {
     await run(async () => {
-      await api('send', { phone, channel: ch, captcha })
+      await api('send', { phone, channel: ch })
       channel = ch
       sent = true
       left = 30
       code = ''
-      turn?.reset()
     })
   }
   async function verify() {
@@ -172,20 +167,6 @@
     let timer: ReturnType<typeof setInterval>
     if (login) {
       timer = setInterval(() => (left = Math.max(0, left - 1)), 1000)
-      if (!data.local && data.siteKey) {
-        const s = document.createElement('script')
-        s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
-        s.onload = () => {
-          turn = (window as unknown as { turnstile: typeof turn }).turnstile
-          turn.render(captchaEl!, {
-            sitekey: data.siteKey,
-            action: 'login',
-            callback: (v: string) => (captcha = v),
-          })
-        }
-        s.onerror = () => (channelError = true)
-        document.head.appendChild(s)
-      }
     }
     if (checkout) {
       key = sessionStorage.getItem('checkout') || crypto.randomUUID()
@@ -272,7 +253,7 @@
   }
   function complete(ref: string) {
     sessionStorage.removeItem('checkout')
-    location.replace(url('confirmation/' + ref))
+    location.replace(url('orders/' + ref))
   }
   async function place() {
     await run(async () => {
@@ -282,7 +263,11 @@
       }
       if (!confirm) return
       try {
-        complete(await api<string>('place', { ...input, quote: bill.quote }))
+        const ref = await api<string>('place', { ...input, quote: bill.quote })
+        sessionStorage.removeItem('checkout')
+        location.replace(
+          payment === 'razorpay' ? url('orders/' + ref) + '?pay=1' : url('confirmation/' + ref),
+        )
       } catch (e) {
         const ref = await api<string | null>('result', { key })
         if (ref) complete(ref)
@@ -320,11 +305,20 @@
   }
 </script>
 
-<h1>{route === 'confirmation' && !orders.length ? names.orders : heading}{slug ? ' · ' + slug : ''}</h1>
-{#if success}<p class="notice" role="status">{success} <a href={url('cart')}>{names.cart}</a></p>{/if}
+<h1>
+  {route === 'confirmation' && orders[0] && !orders[0].payment_state
+    ? 'Order confirmed'
+    : heading}{#if slug}<small class="orderRef">
+      {slug}
+    </small>{/if}
+</h1>
+{#if success}<p class="notice" role="status">
+    {success}
+    {#if tracking}<a href={url('cart')}>{names.cart}</a>{/if}
+  </p>{/if}
 {#if login}
-  <form class="panel stack" onsubmit={preventDefault(() => (sent ? verify() : send(channel)))}>
-    {#if !data.auth || channelError}<p>Sign-in unavailable. Please contact the shop.</p>
+  <form class="panel stack signIn" onsubmit={preventDefault(() => (sent ? verify() : send(channel)))}>
+    {#if !data.auth}<p>Sign-in unavailable. Please contact the shop.</p>
       {@render support()}
     {:else if !sent}
       <label>
@@ -337,9 +331,11 @@
         />
       </label>
       <p>
-        {channel === 'whatsapp'
-          ? 'We’ll send one six-digit code by WhatsApp.'
-          : 'We’ll send one six-digit code by SMS.'}
+        {data.local
+          ? 'Use a test mobile number. Your code will appear here.'
+          : channel === 'whatsapp'
+            ? 'We’ll send one six-digit code by WhatsApp.'
+            : 'We’ll send one six-digit code by SMS.'}
       </p>
     {:else}<p>
         {channel === 'sms' ? 'SMS' : 'WhatsApp'} · +91 ••••••{phone.replace(/\D/g, '').slice(-4)}
@@ -365,8 +361,7 @@
       </label>
       {#if import.meta.env.DEV && data.local}<small>Local OTP · 246810</small>{/if}
     {/if}
-    <div bind:this={captchaEl}></div>
-    {#if data.auth && !channelError}<button class="btn" disabled={!mounted || busy}>
+    {#if data.auth}<button class="btn" disabled={!mounted || busy}>
         {sent ? 'Verify' : 'Send code'}
       </button>
       {#if sent}<button type="button" disabled={busy || left > 0} onclick={() => send(channel)}>
@@ -381,17 +376,17 @@
           </button>{/if}{/if}{/if}
   </form>
 {:else if route === 'delivery'}
-  <p>{shop.hours} · {shop.location || ''}</p>
+  <p>{[shop.hours, shop.location].filter(Boolean).join(' · ')}</p>
   <p>Choose your area, add fish and confirm an available time at checkout.</p>
   {#each zones as z}<div class="panel stack">
       <h2>{z.pickup ? 'Shop pickup' : z.name} {z.pin}</h2>
       <p>
         Minimum
-        {money(z.minimum)} · {money(z.pickup ? 0 : z.fee)}
+        {money(z.minimum)} · {z.pickup ? 'Free pickup' : 'Delivery ' + money(z.fee)}
         {#if !z.pickup}
           · Free from {money(z.free)}{/if}
       </p>
-      <p>{z.slots.length ? time(z.slots[0]) : 'No time slots'}</p>
+      <p>{z.paused ? 'Paused' : z.slots.length ? 'Next slot · ' + time(z.slots[0]) : 'No time slots'}</p>
       <button
         class="outline"
         disabled={z.paused}
@@ -403,19 +398,60 @@
         Choose
       </button>
     </div>{/each}
-  <p>{shop.faq}</p>
-{:else if route === 'about'}<p>{shop.about}</p>
-  <p>{shop.licence || ''} {shop.gst || ''}</p>
-{:else if route === 'policies'}<p>{shop.policy}</p>
-{:else if route === 'contact' || route === 'help'}<p>
-    {shop.location || ''}
-    {shop.hours}
-  </p>
-  <p>{shop.faq}</p>
-  {@render support()}
+  <p class="prose">{shop.faq}</p>
+{:else if route === 'about'}<p class="prose">{shop.about}</p>
+  {#if shop.licence}<p class="prose">Food licence · {shop.licence}</p>{/if}
+  {#if shop.gst}<p class="prose">GST · {shop.gst}</p>{/if}
+  <div class="row">
+    <a class="btn" href="/shop">Browse fish</a><a href="/delivery">Delivery areas</a>
+  </div>
+{:else if route === 'policies'}
+  <div class="stack">
+    <p class="prose">
+      {shop.policy || 'Merchant policies are pending. Contact the shop before ordering.'}
+    </p>
+    <h2 id="privacy">Privacy</h2>
+    <p>
+      We use your phone number, delivery details and order history to sign you in, fulfil orders and
+      resolve requests. Razorpay handles online payment details. Never share an OTP, PIN or card security
+      code with the shop. Use account support to request access or deletion.
+    </p>
+    <h2 id="terms">Terms and conditions</h2>
+    <p>
+      Review pack weight, raw or cleaned basis, cut, price and time slot before ordering. The checkout
+      total includes applicable fees, discounts and taxes. For online orders a stock hold is temporary.
+      Check payment and fulfilment separately on your order page.
+    </p>
+    <h2 id="refunds">Cancellation and refunds</h2>
+    <p>
+      Use Cancel order before preparation begins. For a quality issue with perishable seafood, contact
+      the shop promptly with your order number and product details. Request a refund through order
+      support. Cancellation alone does not send funds. Track approved online refunds on the order page.
+      Ask the shop about eligibility and processing times before ordering.
+    </p>
+    <h2 id="shipping">Shipping and delivery</h2>
+    <p>
+      Check <a href="/delivery">available areas and pickup slots</a>. Delivery depends on the address,
+      available stock and the selected window. Review fees and your contact number at checkout. Contact
+      the shop promptly for changes or delays.
+    </p>
+    <a href="/contact">Contact the shop</a>
+  </div>
+  <div class="row"><a href="/help">Get help</a></div>
+{:else if route === 'contact' || route === 'help'}
+  {#if route === 'help' && shop.faq}<p class="prose">{shop.faq}</p>{/if}
+  <section class="panel stack">
+    <h2>{shop.name}</h2>
+    {#if shop.location}<p class="prose">{shop.location}</p>{/if}
+    {#if shop.hours}<p>Opening hours · {shop.hours}</p>{/if}
+    {#if shop.phone}<div class="row">{@render support()}</div>{:else}<p class="muted">
+        Phone support is currently unavailable.
+      </p>{/if}
+    <div class="row"><a href="/delivery">Delivery areas</a><a href="/policies">Shop policies</a></div>
+  </section>
 {:else if me}
   {#if account}
-    <p>{me.name} · +91 {me.phone}</p>
+    <p>{me.name ? me.name + ' · ' : ''}+91 {me.phone}</p>
     <div class="panel stack">
       {#each ['orders', 'addresses', 'favourites', 'profile', 'help'] as s}<a href={url(s)}>
           {names[s]} →
@@ -435,7 +471,7 @@
       onsubmit={preventDefault(() =>
         run(async () => {
           signed(await api('profile', { name }))
-          success = submit
+          success = 'Profile saved'
         }),
       )}
     >
@@ -449,6 +485,7 @@
     {#if checkout}<div class="choices">
         {#each [false, true] as pick}{#if zones.some((z) => z.pickup === pick && !z.paused)}<button
               class={[{ chosen: pickup === pick }]}
+              aria-pressed={pickup === pick}
               onclick={() => {
                 pickup = pick
                 editing = false
@@ -479,7 +516,16 @@
             <button
               onclick={() => {
                 if (window.confirm('Delete address?'))
-                  run(async () => signed(await api('delete', { id: a.id })))
+                  run(async () => {
+                    const user = await api('delete', { id: a.id })
+                    signed(user)
+                    if (selected === a.id) {
+                      const first = user.addresses[0]
+                      selected = first?.id || ''
+                      name = first?.name || user.name
+                      phone = first?.phone || user.phone
+                    }
+                  })
               }}
             >
               Delete
@@ -539,10 +585,15 @@
         </form>{/if}
     {/if}
     {#if checkout && !editing}
-      {#if !Object.keys(cart).length}<a href={url()}>{names.shop}</a>
+      {#if !Object.keys(cart).length}<p>Your cart is empty.</p>
+        <a class="btn" href={url()}>{names.shop}</a>
       {:else if !zone && addr}<p class="warn">{explain('ZONE')}</p>
       {:else if zone}
-        <form class="stack" onsubmit={preventDefault(place)}>
+        <form class="panel stack" onsubmit={preventDefault(place)}>
+          {#if !zone.slots.length}<p class="warn">
+              No time slots available. Try a different area or pickup.
+            </p>{/if}
+          {#if !shop.enabled}<p class="warn">{explain('CLOSED')}</p>{/if}
           <label>Contact name<input required bind:value={name} /></label>
           <label>{tel}<input required type="tel" bind:value={phone} /></label>
           <label>
@@ -553,22 +604,33 @@
           <label>Notes<input maxlength="180" bind:value={notes} /></label>
           <label>
             Coupon<select bind:value={coupon}>
-              <option value="">—</option>{#each db.coupons as c}<option value={c.code}>
+              <option value="">No coupon</option>{#each db.coupons as c}<option value={c.code}>
                   {c.code}
                 </option>{/each}
             </select>
           </label>
           <label>
-            Pay at handover<select bind:value={payment}>
+            Payment method<select required bind:value={payment}>
               {#each shop.payments as method}<option value={method}>{label(method)}</option>{/each}
             </select>
           </label>
+          <div class="row">
+            <a href="/policies#terms">Terms</a><a href="/policies#privacy">Privacy</a><a
+              href="/policies#refunds"
+            >
+              Refunds
+            </a><a href="/policies#shipping">Delivery</a><a href="/about">About</a><a href="/contact">
+              Contact
+            </a>
+          </div>
           {#if bill}<Invoice {bill} /><label>
               <input required type="checkbox" bind:checked={confirm} />
               I confirm these packs, cuts and current prices
             </label>{/if}
           <button class="btn primaryBar" disabled={busy || !slot || !shop.enabled}>
-            {bill ? 'Place order · ' + money(bill.total) : 'Review order'}
+            {bill
+              ? (payment === 'razorpay' ? 'Reserve and pay · ' : 'Place order · ') + money(bill.total)
+              : 'Review order'}
           </button>
         </form>{/if}{/if}
   {:else if tracking}
@@ -582,6 +644,7 @@
               {ev.reason || ''}<small>{time(ev.created)}</small>
             </div>{/each}
         </section>
+        {#if o.snapshot.payment === 'razorpay'}<OnlinePayment order={o} refresh={loadOrders} />{/if}
         <Invoice bill={o.snapshot} order={o} />
         <div class="row noprint">
           <a href={url('orders/' + o.ref)}>Track order</a><a href={url('receipt/' + o.ref)}>
@@ -589,7 +652,8 @@
           </a><button onclick={print}>Print</button>{@render support(o.ref)}
         </div>
       {:else}<a class="panel between" href={url('orders/' + o.ref)}>
-          {o.ref} · {time(o.starts)} · {label(o.status)} <b>{money(o.total)}</b>
+          {o.ref} · {time(o.starts)} · {label(o.status)} · {o.payment_state ||
+            (o.paid === o.total ? 'Paid' : 'Due at handover')} <b>{money(o.total)}</b>
         </a>{/if}
       <button class="outline" onclick={() => reorder(o)}> Reorder at current prices </button>
       {#if slug}
@@ -643,14 +707,14 @@
           run(loadOrders)
         }}
       >
-        ←
+        Previous orders
       </button>{/if}{#if orders.length === 200}<button
         onclick={() => {
           offset += 200
           run(loadOrders)
         }}
       >
-        →
+        Next orders
       </button>{/if}
   {/if}
 {/if}

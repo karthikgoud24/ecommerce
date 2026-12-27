@@ -3,7 +3,6 @@
 .dev.vars*
 node_modules
 .svelte-kit
-.wrangler
 .local
 static/uploads
 test-results
@@ -12,3 +11,8 @@ coverage
 *.log
 dist
 backups
+/.amplify/
+
+.secrets/
+/amplify.local.json
+.wrangler

@@ -1,15 +1,17 @@
-﻿import adapter from '@sveltejs/adapter-cloudflare'
+import { existsSync, readFileSync } from 'node:fs'
+import amplifyAdapter from '@aws-amplifygen3/adapter-sveltekit'
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte'
 const options: import('@sveltejs/kit/vite').Config = {
   preprocess: vitePreprocess(),
-  adapter: adapter(),
+  adapter: amplifyAdapter(),
   csp: {
     mode: 'auto',
     directives: {
       'default-src': ['self'],
-      'script-src': ['self', 'https://challenges.cloudflare.com'],
-      'frame-src': ['https://challenges.cloudflare.com'],
-      'img-src': ['self', 'data:', 'blob:', 'https://*.supabase.co'],
+      'script-src': ['self', 'https://checkout.razorpay.com'],
+      'frame-src': ['https://*.razorpay.com'],
+      'connect-src': ['self', 'https://*.razorpay.com'],
+      'img-src': ['self', 'data:', 'blob:', 'https://*.razorpay.com'],
       'style-src': ['self', 'unsafe-inline'],
       'object-src': ['none'],
       'base-uri': ['none'],
@@ -20,7 +22,15 @@ const options: import('@sveltejs/kit/vite').Config = {
 import { sveltekit } from '@sveltejs/kit/vite'
 import { defineConfig } from 'vite'
 import tailwindcss from '@tailwindcss/vite'
+const demoFile = '.local/admin-demo'
+const demoOrigin = existsSync(demoFile) ? readFileSync(demoFile, 'utf8').trim() : ''
+const demoHosts = /^https:\/\/[a-z0-9-]+-5173\.[a-z0-9]+\.devtunnels\.ms$/.test(demoOrigin)
+  ? [new URL(demoOrigin).hostname]
+  : []
 export default defineConfig({
   plugins: [tailwindcss(), sveltekit(options)],
-  server: { fs: { deny: ['**/.local/**', '**/.env*', '**/.git/**', '**/*.pem', '**/.dev.vars*'] } },
+  server: {
+    allowedHosts: demoHosts,
+    fs: { deny: ['**/.local/**', '**/.env*', '**/.git/**', '**/*.pem', '**/.dev.vars*'] },
+  },
 })

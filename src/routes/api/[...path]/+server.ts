@@ -4,6 +4,9 @@ import { cookie, rpc, loginReady } from '../../../lib/server/db'
 import { admin, otp, ownerLogin, rate } from '../../../lib/server/auth'
 import { actions, edits } from '../../../lib/server/validate'
 import { upload } from '../../../lib/server/upload'
+import { config } from '../../../lib/server/gateway'
+import { database } from '../../../lib/server/db'
+import { paymentAction, webhook } from '../../../lib/server/payments'
 export const GET: RequestHandler = async (e) => {
   if (e.params.path !== 'me') return json({ code: 'DENIED' }, { status: 403 })
   const token = e.cookies.get('customer')
@@ -15,6 +18,7 @@ export const POST: RequestHandler = async (e) => {
     op = isAdmin ? path.slice(6) : path
   const ok = (data: unknown) => json({ data })
   try {
+    if (path === 'payments/webhook') return await webhook(e)
     const size = Number(e.request.headers.get('content-length'))
     if (size > 400000 || !size) throw Error('INPUT')
     if (op === 'upload' && isAdmin) {
@@ -28,6 +32,7 @@ export const POST: RequestHandler = async (e) => {
     )
       throw Error('INPUT')
     const p = await e.request.json()
+    if (op.startsWith('payments/')) return ok(await paymentAction(e, path, p))
     if (op === 'logout') {
       const k = isAdmin ? 'owner' : 'customer'
       await rpc('logout', {}, e.cookies.get(k))
@@ -45,6 +50,9 @@ export const POST: RequestHandler = async (e) => {
     if (!key) throw Error('AUTH')
     if (['place', 'quote'].includes(op) && !loginReady()) throw Error('CLOSED')
     if (op !== 'me') await rate(e, isAdmin ? 'admin' : 'actions')
+    if (['quote', 'place'].includes(op) && p.payment === 'razorpay' && !config) throw Error('PAYMENT')
+    if (['quote', 'place', 'orders', 'dashboard', 'transition'].includes(op))
+      await (await database()).query('select market.expire_reservations()')
     return ok(await rpc(op, await schema[op].parseAsync(p), key))
   } catch (err) {
     const msg = err instanceof ZodError ? 'INPUT' : err instanceof Error ? err.message : ''

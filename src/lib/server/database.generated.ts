@@ -40,6 +40,18 @@ export interface Tables {
     request: Json | null
   }
   favourites: { customer: string; product: string }
+  gateway_log: { id: string; sale: string; kind: string; provider_id: string | null; created: string }
+  gateway_returns: {
+    id: string
+    sale: string
+    provider_id: string | null
+    amount: number
+    reason: string
+    state: string
+    created: string
+    updated: string
+  }
+  images: { file: string; image: Uint8Array }
   ledger: {
     id: string
     batch: string | null
@@ -73,6 +85,14 @@ export interface Tables {
     internal: string | null
     ikey: string
     fingerprint: string
+    gateway_id: string | null
+    capture_id: string | null
+    gateway_mode: string | null
+    gateway_method: string | null
+    payment_state: string | null
+    hold_until: string | null
+    currency: string
+    payment_error: string | null
   }
   owners: { id: string; active: boolean; enroll_until: string | null; epoch: number }
   payments: {

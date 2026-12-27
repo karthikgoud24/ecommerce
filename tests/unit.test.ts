@@ -1,9 +1,55 @@
 import { describe, it, expect } from 'vitest'
+import { createHmac, randomBytes } from 'node:crypto'
+import type { PoolClient } from 'pg'
+import { signed, configuration, recordPayment, type Sale } from '../src/lib/server/gateway'
 import { money, weight, phone, csv, day, search, type Product, type Pack } from '../src/lib/model'
 import { actions, edits } from '../src/lib/server/validate'
 import { upload } from '../src/lib/server/upload'
 import { reports } from '../src/lib/admin'
 import type { Dashboard } from '../src/lib/model'
+describe('online payment safeguards', () => {
+  it('fails closed without credentials and authenticates the exact body', () => {
+    expect(configuration({}, false)).toBeNull()
+    const secret = randomBytes(32).toString('hex')
+    const body = Buffer.from('{"event":"payment.captured"}')
+    const signature = createHmac('sha256', secret).update(body).digest('hex')
+    expect(signed(body, signature, secret)).toBe(true)
+    expect(signed(body + ' ', signature, secret)).toBe(false)
+    expect(signed(body, 'invalid', secret)).toBe(false)
+  })
+
+  it('rejects mismatches and records a simulated capture once despite retries', async () => {
+    const statements: string[] = []
+    const client = {
+      async query(sql: string) {
+        statements.push(sql)
+        return { rowCount: 1 }
+      },
+    } as unknown as PoolClient
+    const order = { gateway_id: 'order_A', total: 28000, paid: 0, status: 'placed' } as Sale
+    const payment = {
+      id: 'pay_A',
+      order_id: 'order_A',
+      currency: 'INR',
+      method: 'upi',
+      status: 'captured',
+      amount: 28000,
+      captured: true,
+      created_at: 1,
+    }
+    for (const invalid of [{ amount: 1 }, { currency: 'USD' }, { order_id: 'order_B' }]) {
+      await expect(recordPayment(client, order, { ...payment, ...invalid })).rejects.toThrow()
+    }
+    expect(statements).toHaveLength(0)
+    await recordPayment(client, order, { ...payment, status: 'authorized', captured: false })
+    expect(order.paid).toBe(0)
+    await recordPayment(client, order, payment)
+    await recordPayment(client, order, payment)
+    await recordPayment(client, order, { ...payment, status: 'failed', captured: false })
+    expect(order.paid).toBe(28000)
+    expect(statements.filter((s) => s.startsWith('insert into market.payments'))).toHaveLength(1)
+  })
+})
 describe('business rules', () => {
   it('normalises pasted Indian mobile numbers', () => {
     expect(phone('+91 (98765) 43210')).toBe('9876543210')

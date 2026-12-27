@@ -48,8 +48,5 @@ create table tickets(id uuid primary key default gen_random_uuid(),customer uuid
 create table audit(id bigint generated always as identity primary key,action text,object text,created timestamptz default now());
 do $$declare t record;begin
 for t in select tablename from pg_tables where schemaname='market' loop execute format('alter table market.%I enable row level security',t.tablename);end loop;
-if to_regclass('storage.buckets') is not null then
-insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types) values ('catalogue','catalogue',true,350000,array['image/webp']) on conflict do nothing;
-end if;
 end$$;
 reset search_path;

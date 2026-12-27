@@ -1,4 +1,4 @@
-import { cfg, local } from './db'
+import { database, local } from './db'
 export async function upload(data: ArrayBuffer) {
   let b = new Uint8Array(data),
     v = new DataView(data)
@@ -43,18 +43,8 @@ export async function upload(data: ArrayBuffer) {
     ;(await import('./dev')).save(file, b)
     return '/uploads/' + file
   }
-  const key = cfg().SERVICE_KEY!,
-    base = cfg().SUPABASE_URL + '/storage/v1/object/'
-  const res = await fetch(base + 'catalogue/' + file, {
-    method: 'POST',
-    headers: {
-      apikey: key,
-      ...(key.startsWith('ey') ? { Authorization: 'Bearer ' + key } : {}),
-      'Content-Type': 'image/webp',
-      'Cache-Control': 'max-age=31536000',
-    },
-    body: data,
-  })
-  if (!res.ok) throw Error('IMAGE')
-  return base + 'public/catalogue/' + file
+  await (
+    await database()
+  ).query('insert into market.images(file,image) values($1,$2)', [file, Buffer.from(b)])
+  return '/uploads/' + file
 }

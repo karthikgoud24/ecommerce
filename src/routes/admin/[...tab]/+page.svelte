@@ -24,12 +24,21 @@
         await api('totp', { code }, true)
         location.replace('/admin')
       } else {
-        secret = (await api<{ secret: string }>('password', { email, password }, true)).secret
-        otp = true
+        const result = await api<{ secret?: string; signedIn?: boolean }>(
+          'password',
+          { email, password },
+          true,
+        )
         password = ''
+        if (result.signedIn) return location.replace('/admin')
+        secret = result.secret || ''
+        otp = true
       }
-    } catch {
-      error = 'Sign-in failed. Check credentials and start again.'
+    } catch (e) {
+      error =
+        e instanceof Error && e.message === 'RATE'
+          ? 'Too many sign-in attempts. Wait 10 minutes before trying again.'
+          : 'Sign-in failed. Check credentials and start again.'
       otp = false
       code = ''
       secret = ''
@@ -70,6 +79,7 @@
             bind:value={code}
             required
             inputmode="numeric"
+            maxlength="6"
             pattern={'[0-9]{6}'}
           />
         </label>
@@ -96,6 +106,10 @@
 {/if}
 
 <style>
+  .login h1 {
+    margin-top: 22px;
+    font-size: clamp(32px, 4vw, 40px);
+  }
   .login {
     max-width: 460px;
     margin: 10vh auto;

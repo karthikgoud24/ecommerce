@@ -16,6 +16,5 @@ jobs:
       - run: npx playwright install --with-deps chromium webkit firefox
       - run: npm run db:start
       - run: npm run quality
-      - run: npm run worker:lab
       - if: always()
         run: npm run db:stop

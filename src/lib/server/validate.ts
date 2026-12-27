@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { phone } from '../model'
-import { cfg, local, loginReady, rpc } from './db'
+import { local, loginReady, rpc } from './db'
 import type { Catalogue } from '../model'
 const id = z.uuid(),
   text = z.string().trim().max(180),
@@ -15,7 +15,7 @@ const id = z.uuid(),
   bool = z.boolean(),
   ref = z.string().regex(/^K\d+$/),
   bag = z.record(id, z.int().min(1).max(20)).refine((x) => Object.keys(x).length <= 30),
-  payment = z.enum(['cash', 'upi']),
+  payment = z.enum(['cash', 'upi', 'razorpay']),
   date = z.iso.datetime({ offset: true }),
   slug = z
     .string()
@@ -83,9 +83,7 @@ const image = text.refine(
   (v) =>
     !v ||
     (local && /^\/(demo|uploads)\/[\w-]+\.webp$/.test(v)) ||
-    (!!cfg().SUPABASE_URL &&
-      v.startsWith(cfg().SUPABASE_URL + '/storage/v1/object/public/catalogue/') &&
-      /\/[\da-f-]{36}\.webp$/.test(v)),
+    /^\/uploads\/[\da-f-]{36}\.webp$/.test(v),
 )
 const schedule = {
   from: z.union([date, z.literal('')]).optional(),
@@ -171,7 +169,7 @@ export const edits: Record<string, z.ZodType> = {
       ]),
       reason: text,
       amount: amount.optional(),
-      method: payment.optional(),
+      method: z.enum(['cash', 'upi']).optional(),
     })
     .refine((v) => !['payment', 'refund'].includes(v.status) || !!v.method),
   zone: z

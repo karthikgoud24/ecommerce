@@ -1,5 +1,5 @@
 import type { RequestEvent } from '@sveltejs/kit'
-import { cfg, local, loginReady, origin, cookie, hash, random, rpc } from './db'
+import { cfg, local, loginReady, cookie, hash, random, rpc } from './db'
 import type { Tables } from './database.generated'
 import { phone } from '../model'
 import { z } from 'zod'
@@ -39,20 +39,10 @@ export async function otp(e: RequestEvent, op: string, p: unknown) {
           .string()
           .transform(phone)
           .pipe(z.string().regex(/^[6-9]\d{9}$/)),
-        captcha: z.string().max(2048),
         channel: z.enum(['sms', 'whatsapp']),
       })
       .parse(p)
     const primary = local || cfg().WHATSAPP_CHANNEL ? 'whatsapp' : 'sms'
-    if (!local) {
-      const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
-        method: 'POST',
-        body: new URLSearchParams({ secret: cfg().TURNSTILE_SECRET!, response: input.captcha }),
-      })
-      const check = await res.json()
-      if (!check.success || check.action !== 'login' || check.hostname !== new URL(origin()).hostname)
-        throw Error('CAPTCHA')
-    }
     const secret = random(),
       h = await hash(secret)
     const prev = await rpc<string>(
@@ -105,68 +95,43 @@ export async function otp(e: RequestEvent, op: string, p: unknown) {
   cookie(e, 'customer', session, 2592000)
   return true
 }
-type AuthUser = { id: string; factors?: { id: string; status: string; factor_type: string }[] }
-async function auth<T>(path: string, token?: string, body?: object): Promise<T> {
-  const r = await fetch(cfg().SUPABASE_URL + '/auth/v1/' + path, {
-    method: body ? 'POST' : 'GET',
-    headers: {
-      apikey: cfg().AUTH_KEY!,
-      'Content-Type': 'application/json',
-      ...(token ? { authorization: 'Bearer ' + token } : {}),
-    },
-    body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(7000),
-  })
-  if (!r.ok) throw Error('DENIED')
-  return r.json()
-}
-async function identity(token: string, verified = true) {
+import { createClient } from '@aws-amplifygen3/backend-client-js'
+import { TOTP } from 'otpauth'
+async function identity() {
   if (import.meta.env.DEV && local) return (await import('./dev')).owner().id as string
-  const user = await auth<AuthUser>('user', token)
-  const jwt = JSON.parse(atob(token.split('.')[1].replaceAll('-', '+').replaceAll('_', '/')))
-  if (
-    user.id !== cfg().OWNER_ID ||
-    jwt.sub !== user.id ||
-    jwt.exp * 1000 <= Date.now() ||
-    (verified &&
-      (jwt.aal !== 'aal2' ||
-        !user.factors?.some((f) => f.status === 'verified' && f.factor_type === 'totp')))
-  )
-    throw Error('DENIED')
-  return user.id
+  return z.uuid().parse(cfg().OWNER_ID)
 }
 export async function ownerLogin(e: RequestEvent, op: string, p: unknown) {
   await rate(e, 'owner', 12, 600)
   if (op === 'password') {
     const input = z.object({ email: z.string().email(), password: z.string().max(200) }).parse(p)
-    let token = random(),
-      factor = random(),
+    const token = random(),
       secret = ''
+    let factor = random()
     if (import.meta.env.DEV && local) {
-      const o = (await import('./dev')).owner()
+      const dev = await import('./dev')
+      const o = dev.owner()
       if (o.email !== input.email || o.password !== input.password) throw Error('DENIED')
-    } else {
-      const session = await auth<{ access_token: string; user: AuthUser }>(
-        'token?grant_type=password',
-        undefined,
-        input,
-      )
-      token = session.access_token
-      const id = await identity(token, false)
-      const record = await rpc<{ enroll: boolean }>('owner', { id })
-      if (!record) throw Error('DENIED')
-      const existing = session.user.factors?.find(
-        (f) => f.factor_type === 'totp' && f.status === 'verified',
-      )
-      if (existing) factor = existing.id
-      else {
-        if (!record.enroll) throw Error('DENIED')
-        const res = await auth<{ id: string; totp: { secret: string } }>('factors', token, {
-          factor_type: 'totp',
-        })
-        factor = res.id
-        secret = res.totp.secret
+      if (
+        dev.demoActive() &&
+        (dev.forwardedDemo(e) ||
+          (e.url.origin === 'http://127.0.0.1:5173' && e.getClientAddress() === '127.0.0.1'))
+      ) {
+        await issueOwner(e, 'demo.' + token)
+        return { signedIn: true }
       }
+    } else {
+      const client = createClient(cfg().AMPLIFY_BACKEND_URL!, cfg().AMPLIFY_BACKEND_PUBLISHABLE_KEY!)
+      const { data, error } = await client.auth.signIn.email(input)
+      if (
+        error ||
+        !data?.session ||
+        !data.user ||
+        data.user.id !== (await identity()) ||
+        !cfg().OWNER_TOTP_SECRET
+      )
+        throw Error('DENIED')
+      factor = data.user.id
     }
     const binding = random()
     await rpc('rate', { bucket: 'login' + (await hash(binding + token + factor)), max: 1, seconds: 300 })
@@ -186,20 +151,26 @@ export async function ownerLogin(e: RequestEvent, op: string, p: unknown) {
     !(await rpc('take_login', { bucket_name: 'login' + (await hash(binding + pending + factor)) }))
   )
     throw Error('DENIED')
-  let token = random()
+  const token = random()
   if (import.meta.env.DEV && local) {
     if (!(await import('./dev')).totp(code)) throw Error('DENIED')
   } else {
-    const path = 'factors/' + z.uuid().parse(factor)
-    const challenge = await auth<{ id: string }>(path + '/challenge', pending, {})
-    token = (
-      await auth<{ access_token: string }>(path + '/verify', pending, {
-        challenge_id: challenge.id,
-        code,
-      })
-    ).access_token
+    if (factor !== (await identity()) || !cfg().OWNER_TOTP_SECRET) throw Error('DENIED')
+    const delta = new TOTP({ secret: cfg().OWNER_TOTP_SECRET! }).validate({ token: code, window: 1 })
+    if (
+      delta === null ||
+      !(await rpc('rate', {
+        bucket: 'mfa' + factor + ':' + (Math.floor(Date.now() / 30000) + delta),
+        max: 1,
+        seconds: 120,
+      }))
+    )
+      throw Error('DENIED')
   }
-  const id = await identity(token)
+  return issueOwner(e, token)
+}
+async function issueOwner(e: RequestEvent, token: string) {
+  const id = await identity()
   await rpc('issue', { id, hash: await hash(token) })
   for (const k of ['pending', 'factor', 'binding']) cookie(e, k, '', 0)
   cookie(e, 'owner', token, 3600)
@@ -208,8 +179,10 @@ export async function ownerLogin(e: RequestEvent, op: string, p: unknown) {
 export async function admin(e: RequestEvent, fresh = false) {
   const token = e.cookies.get('owner')
   if (!token) throw Error('DENIED')
+  if (import.meta.env.DEV && local && token.startsWith('demo.') && !(await import('./dev')).demoActive())
+    throw Error('DENIED')
   const check = await rpc<{ id: string; fresh: boolean }>('check', {}, token)
-  if (!check || check.id !== (await identity(token))) throw Error('DENIED')
+  if (!check || check.id !== (await identity())) throw Error('DENIED')
   if (fresh && !check.fresh) throw Error('FRESH')
   return token
 }

@@ -1,4 +1,5 @@
-@import 'tailwindcss';
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/preflight.css' layer(base);
 @font-face {
   font-family: DM;
   src: url('@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2') format('woff2');
@@ -39,7 +40,9 @@
   font:
     16px/1.5 DM,
     sans-serif;
-  font-variant-numeric: tabular-nums;
+  font-weight: 450;
+  text-size-adjust: 100%;
+  -webkit-text-size-adjust: 100%;
   scroll-padding: 90px 0 140px;
 }
 @media screen {
@@ -102,7 +105,59 @@ h3 {
 }
 p {
   line-height: 1.65;
+}
+.prose {
   white-space: pre-line;
+  max-width: 68ch;
+}
+.orderRef {
+  display: block;
+  font:
+    600 16px/1.5 DM,
+    sans-serif;
+  margin-top: 6px;
+  letter-spacing: normal;
+}
+.storefront dialog button.panel {
+  width: 100%;
+  margin: 0;
+  padding: 14px;
+  text-align: left;
+}
+.storefront dialog button.panel:hover {
+  background: var(--tint);
+}
+.storefront .detail > section > h2 {
+  font:
+    680 17px/1.4 DM,
+    sans-serif;
+  letter-spacing: normal;
+  margin-bottom: -6px;
+}
+.storefront .detail > section > .choices > button {
+  text-wrap: pretty;
+}
+.storefront .detail > section > .choices > button.chosen {
+  box-shadow: inset 0 0 0 1px var(--teal);
+}
+.prose + .prose {
+  margin-top: 14px;
+}
+.price,
+.step,
+.between > :is(b, strong, small),
+.metrics,
+table {
+  font-variant-numeric: tabular-nums;
+}
+.between > :is(b, strong):last-child,
+.step,
+.stock {
+  flex-shrink: 0;
+}
+.step {
+  min-width: 112px;
+  justify-content: space-between;
 }
 small,
 .muted {
@@ -125,6 +180,8 @@ a.btn,
   align-items: center;
   justify-content: center;
   gap: 8px;
+  line-height: 1.35;
+  text-align: center;
 }
 button:disabled,
 .disabled {
@@ -160,6 +217,7 @@ select {
 }
 input[type='checkbox'],
 input[type='radio'] {
+  flex: none;
   width: 20px;
   height: 20px;
   min-height: 0;
@@ -174,8 +232,40 @@ label {
 }
 label:has(input[type='checkbox']),
 label:has(input[type='radio']) {
-  padding: 10px 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  cursor: pointer;
 }
+label:not(.sorting) > :is(input:not([type='checkbox'], [type='radio']), textarea, select) {
+  margin-top: 6px;
+}
+input[type='file'] {
+  padding: 6px;
+  font-size: 14px;
+}
+input::file-selector-button {
+  border-radius: 6px;
+  background: var(--tint);
+  color: var(--teal);
+  font-weight: 650;
+  padding: 6px 10px;
+  margin-right: 10px;
+  cursor: pointer;
+}
+input[type='range'] {
+  accent-color: var(--teal);
+  padding: 0;
+}
+textarea {
+  resize: vertical;
+}
+.stack > .panel,
+.stack > .fields {
+  margin-block: 0;
+}
+
 .btn,
 .outline,
 .choices button,
@@ -212,7 +302,7 @@ label:has(input[type='radio']) {
 }
 .outline:hover,
 .choices button:hover,
-.chosen,
+.choices button.chosen,
 .filter:hover,
 .chips a:not(.active):hover {
   background: var(--tint);
@@ -307,6 +397,29 @@ dialog {
   width: min(440px, 96%);
   max-height: 90dvh;
   color: var(--ink);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+dialog .between > button[aria-label='Close'] {
+  width: 44px;
+}
+.storefront {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+.storefront > main {
+  flex: 1;
+  margin-block: 0;
+}
+.storefront .smallPage {
+  padding-bottom: 0;
+}
+.storefront .smallPage:has(.signIn) {
+  max-width: 480px;
 }
 dialog::backdrop {
   background: rgb(7 31 31 / 0.45);
@@ -347,6 +460,8 @@ header {
 }
 .brand img {
   width: 60px;
+  object-fit: contain;
+  flex-shrink: 0;
 }
 .location {
   text-align: left;
@@ -397,6 +512,9 @@ header {
   padding: 12px;
   box-shadow: 0 8px 20px #102a3417;
   border-radius: 12px;
+  border: 1px solid var(--line);
+  max-height: 45dvh;
+  overflow-y: auto;
 }
 .suggestions a {
   display: block;
@@ -422,7 +540,8 @@ header {
 .basket b {
   display: grid;
   place-items: center;
-  width: 22px;
+  min-width: 22px;
+  padding-inline: 4px;
   height: 22px;
   border-radius: 50%;
   background: var(--on-action);
@@ -472,9 +591,8 @@ header {
 .chips {
   flex: 1;
   gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding: 4px;
+  flex-wrap: wrap;
+  padding: 4px 0;
 }
 .chips a,
 .filter,
@@ -505,7 +623,8 @@ header {
   font-size: 14px;
   font-weight: 650;
   padding: 0;
-  width: 82px;
+  width: 92px;
+  cursor: pointer;
 }
 .gridMenu {
   display: grid;
@@ -561,6 +680,11 @@ header {
 .card h2 {
   font-size: clamp(21px, 1.7vw, 26px);
   line-height: 1.15;
+  text-wrap: balance;
+}
+.cardBody .between {
+  flex-wrap: wrap;
+  gap: 6px 10px;
 }
 .card h2 a {
   color: var(--ink);
@@ -662,6 +786,35 @@ button.primaryBar {
 }
 .cartLine img {
   border-radius: 10px;
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+.cartLine .grow {
+  flex-basis: 220px;
+}
+.cartLine .icon {
+  margin-left: auto;
+}
+.cartLine p {
+  font-size: 14px;
+  color: var(--muted);
+  margin-block: 4px;
+}
+.smallPage .panel.stack > .between > :last-child {
+  flex-shrink: 0;
+}
+.smallPage .panel.stack > .between {
+  align-items: baseline;
+}
+.smallPage .panel.stack > .between:first-of-type {
+  align-items: flex-start;
+}
+.smallPage > .row,
+.smallPage > .choices {
+  margin-block: 16px;
+}
+.smallPage > .panel + .stack {
+  margin-top: 16px;
 }
 progress {
   width: 100%;
@@ -672,7 +825,7 @@ progress {
 }
 .stickyCart {
   position: fixed;
-  bottom: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
   width: min(460px, 94vw);
@@ -682,7 +835,7 @@ progress {
 }
 footer.wrap {
   margin-top: 60px;
-  padding: 20px 0 110px;
+  padding: 20px 0 calc(90px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
 }
 footer .choices {
@@ -717,7 +870,7 @@ footer .choices {
     gap: 6px;
   }
 }
-@media (max-width: 1023px) {
+@media (max-width: 1220px) {
   .toolrow {
     flex-wrap: wrap;
     justify-content: space-between;
@@ -728,6 +881,20 @@ footer .choices {
   }
   .chips a {
     padding: 8px 12px;
+  }
+}
+@media (min-width: 901px) and (max-width: 1023px) {
+  .mast {
+    flex-wrap: wrap;
+    padding-block: 14px;
+    gap: 12px 24px;
+  }
+  .search {
+    flex: 1 0 100%;
+    order: 5;
+  }
+  .brand {
+    margin-right: auto;
   }
 }
 @media (max-width: 900px) {
@@ -809,6 +976,12 @@ footer .choices {
     padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
     box-shadow: 0 -2px 10px #102a3411;
   }
+  .stickyCart {
+    bottom: calc(68px + env(safe-area-inset-bottom));
+  }
+  .storefront:has(.stickyCart) footer {
+    padding-bottom: calc(140px + env(safe-area-inset-bottom));
+  }
   .heroPhoto {
     max-height: 400px;
   }
@@ -854,7 +1027,7 @@ footer .choices {
     gap: 4px;
   }
   .basket b {
-    width: 19px;
+    min-width: 19px;
     height: 19px;
     font-size: 12px;
   }
@@ -884,6 +1057,7 @@ footer .choices {
   }
   .banner strong {
     width: 100%;
+    padding-left: 19px;
   }
   .banner svg {
     width: 14px;
@@ -894,12 +1068,19 @@ footer .choices {
     justify-content: space-between;
   }
   .chips {
-    padding: 3px 0;
-    gap: 7px;
+    padding: 4px 0 8px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
   }
   .chips a {
     font-size: 13px;
-    padding: 8px 13px;
+    padding: 5px;
+    border-radius: 10px;
+    white-space: normal;
+    line-height: 1.2;
+    text-align: center;
+    gap: 5px;
     min-height: 44px;
   }
   .chips svg {
@@ -915,9 +1096,9 @@ footer .choices {
     gap: 6px;
   }
   .sorting select {
-    background: none;
-    font-size: 13px;
-    width: 76px;
+    background: var(--paper);
+    font-size: 14px;
+    width: 88px;
   }
   .gridMenu {
     gap: 14px 12px;
@@ -953,7 +1134,10 @@ footer .choices {
     gap: 4px;
   }
   .card h2 {
-    font-size: 20px;
+    font-size: 19px;
+  }
+  .card .price {
+    padding-top: 6px;
   }
   .price {
     font-size: 13px;
@@ -971,7 +1155,7 @@ footer .choices {
     width: 66px;
   }
   .cartLine .grow {
-    flex: 1 1 60%;
+    flex: 1 1 calc(100% - 78px);
   }
   .crumb {
     min-height: 56px;
@@ -985,13 +1169,32 @@ footer .choices {
     font-size: 14px;
   }
   footer .choices {
-    gap: 10px 18px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px 18px;
+    margin-bottom: 12px;
   }
   dialog {
     margin: auto auto 0;
     width: 100%;
     max-width: 100%;
     border-radius: 18px 18px 0 0;
+    padding: 16px 16px calc(20px + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 405px) {
+  .chips svg {
+    display: none;
+  }
+  .chips a {
+    font-size: 12px;
+    padding-inline: 2px;
+  }
+}
+@media (min-width: 601px) and (max-width: 825px) {
+  .chips {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
   }
 }
 @media (max-width: 365px) {
@@ -1034,6 +1237,14 @@ footer .choices {
   }
   .step button {
     width: 44px;
+  }
+  .purchase {
+    gap: 8px;
+    padding-inline: 8px;
+  }
+  .purchase button.btn {
+    padding-inline: 4px;
+    font-size: 13px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

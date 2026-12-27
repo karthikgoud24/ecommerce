@@ -21,6 +21,7 @@ export async function load(e: RequestEvent) {
       'settings',
       'categories',
       'audit',
+      'payments',
     ].includes(tab)
   )
     error(404, 'Not found')

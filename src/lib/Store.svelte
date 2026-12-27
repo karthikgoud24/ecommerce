@@ -72,7 +72,7 @@
     addresses: 'Saved addresses',
     favourites: 'Favourites',
     profile: 'Profile',
-    confirmation: 'Order confirmed',
+    confirmation: 'Order details',
     receipt: 'Receipt',
   }
   const cat = route === 'category' ? db.categories.find((c) => c.id === slug) : undefined
@@ -129,10 +129,20 @@
     sort = $state(params.sort || ''),
     suggest = $state(false)
   let filters: HTMLDialogElement, locationSheet: HTMLDialogElement, query: HTMLInputElement
+  let draft = $state({ avail: false, cut: '', price: 0 })
+  function openFilters() {
+    draft = { avail, cut, price }
+    filters.showModal()
+  }
+  function applyFilters() {
+    ;({ avail, cut, price } = draft)
+    refresh()
+  }
   let gallery = $state(0),
     qty = $state(1)
   let selected = $state(
     product?.packs.find((v) => v.id === params.edit) ||
+      product?.packs.find((v) => v.id === params.pack && available(product, v)) ||
       product?.packs.find((v) => available(product, v)) ||
       product?.packs[0],
   )
@@ -146,10 +156,10 @@
     return () => node.removeEventListener('error', replace)
   }
   const pics = (p: Product) => p.photos[0]?.src || '/fish.svg'
+  const matches = (v: Pack) => (!cut || cut === v.cut) && (!price || v.price + v.fee <= price)
   const current = (p: Product) =>
-    p.packs.find((v) => available(p, v) && (!cut || cut === v.cut)) ||
-    p.packs.find((v) => !cut || cut === v.cut) ||
-    p.packs[0]
+    p.packs.find((v) => available(p, v) && matches(v)) || p.packs.find(matches) || p.packs[0]
+  const packPrice = (p: Product) => current(p).price + current(p).fee
   const flat = products.flatMap((p) => p.packs.map((v) => ({ p, v })))
   const rows = (bag: Bag) =>
     Object.entries(bag).map(([id, n]) => ({ id, n, entry: flat.find((f) => f.v.id === id) }))
@@ -169,7 +179,9 @@
     ),
   )
   const zone = $derived(
-    zones.find((z) => z.id === area) || zones.find((z) => !z.paused && !z.pickup) || zones[0],
+    zones.find((z) => z.id === area && !z.paused) ||
+      zones.find((z) => !z.paused && !z.pickup) ||
+      zones.find((z) => !z.paused),
   )
   const earliest = $derived(zone?.slots[0])
   const filtered = $derived(
@@ -179,18 +191,13 @@
           (!cat || p.categories.includes(cat.id)) &&
           (route !== 'favourites' || me?.favourites.includes(p.id)) &&
           search(p, q) &&
-          p.packs.some(
-            (v) =>
-              (!avail || available(p, v)) &&
-              (!cut || cut === v.cut) &&
-              (!price || v.price + v.fee <= price),
-          ),
+          p.packs.some((v) => (!avail || available(p, v)) && matches(v)),
       )
       .sort((a, b) =>
         sort === 'popular'
           ? b.hits - a.hits
           : sort === 'low' || sort === 'high'
-            ? (current(a).price - current(b).price) * (sort === 'low' ? 1 : -1)
+            ? (packPrice(a) - packPrice(b)) * (sort === 'low' ? 1 : -1)
             : 0,
       ),
   )
@@ -230,7 +237,7 @@
   const tax = $derived(Math.floor(((subtotal + prep - discount) * shop.tax + 5000) / 10000) || 0)
   let timer: ReturnType<typeof setTimeout>
   function update() {
-    const path = list && route !== 'favourites' ? url(route + (cat ? '/' + cat.id : '')) : url('search')
+    const path = list ? data.path : url('search')
     const u = new URL(path, location.origin)
     for (const [k, v] of Object.entries({ q, sort, cut, avail: avail ? 'yes' : '', price: price || '' }))
       if (v) u.searchParams.set(k, String(v))
@@ -290,6 +297,7 @@
         cart = items
         saved = later
       }
+      undo = null
       return true
     } catch (e) {
       error = explain(e)
@@ -298,26 +306,56 @@
       busy = false
     }
   }
+  function limit(p: Product, v: Pack, editing = false) {
+    const used = lines.reduce(
+      (sum, line) =>
+        sum +
+        (line.entry?.p.id === p.id && line.id !== (editing ? params.edit : v.id)
+          ? line.n * line.entry.v.raw
+          : 0),
+      0,
+    )
+    const existing = editing && params.edit !== v.id ? cart[v.id] || 0 : 0
+    return Math.max(0, Math.min(20 - existing, Math.floor((p.stock - used) / v.raw)))
+  }
+  const maxQty = $derived(product && selected ? limit(product, selected, true) : 0)
+  $effect(() => {
+    if (loaded && qty > Math.max(1, maxQty)) qty = Math.max(1, maxQty)
+  })
   async function add(v: Pack, n = 1) {
     const next = { ...cart }
-    if (params.edit) delete next[params.edit]
+    const p = flat.find((entry) => entry.v.id === v.id)?.p
+    const editing = detail && product?.id === p?.id
+    if (editing && params.edit && product?.packs.some((pack) => pack.id === params.edit))
+      delete next[params.edit]
+    if (!p || (editing ? n : n + (next[v.id] || 0)) > limit(p, v, editing)) {
+      error = 'No more packs available. Review your cart.'
+      document.querySelector('main')?.scrollIntoView()
+      return
+    }
     next[v.id] = (next[v.id] || 0) + n
     if (next[v.id] > 20) {
       error = 'Maximum 20 packs'
       return
     }
     if (await save(next)) {
-      if (detail) location.assign(url('cart'))
+      if (editing) location.assign(url('cart'))
       else notice = 'Added to cart'
     }
   }
-  function change(id: string, n: number, later = false) {
+  async function change(id: string, n: number, later = false) {
     const next = { ...cart }
+    const previous = cart
     if (!n) {
-      undo = cart
       delete next[id]
     } else next[id] = n
-    return save(next, later ? { ...saved, [id]: cart[id] } : saved)
+    if (later && (saved[id] || 0) + cart[id] > 20) {
+      error = 'You can save up to 20 of each pack.'
+      return
+    }
+    if (await save(next, later ? { ...saved, [id]: (saved[id] || 0) + cart[id] } : saved)) {
+      if (!n && !later) undo = previous
+    }
   }
   async function heart(p: Product) {
     if (!me) {
@@ -343,11 +381,14 @@
       </a>
       <button class="location" onclick={() => locationSheet.showModal()}>
         <MapPin size={21} /><span>
-          <small>Deliver to</small><b>{zone?.name || 'Choose area'}</b>
+          <small>{zone?.pickup ? 'Pickup at' : 'Deliver to'}</small><b>{zone?.name || 'Choose area'}</b>
         </span><ChevronDown size={16} />
       </button>
       <form
         class="search"
+        onfocusout={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) suggest = false
+        }}
         action={url('search')}
         onsubmit={preventDefault(() => location.assign(update()))}
       >
@@ -365,7 +406,6 @@
           onkeydown={(e) => {
             if (e.key === 'Escape') suggest = false
           }}
-          onblur={() => setTimeout(() => (suggest = false), 220)}
         />
         {#if q}<button
             type="button"
@@ -433,7 +473,7 @@
           <div>
             <h1>{heading}</h1>
             {#if shop.enabled && earliest}<p>
-                <Clock3 size={17} />{zone.pickup ? 'Next pickup' : 'Next delivery'}
+                <Clock3 size={17} />{zone?.pickup ? 'Next pickup' : 'Next delivery'}
                 <strong>{time(earliest)}</strong>
               </p>{:else}<p>
                 Ordering paused
@@ -452,7 +492,7 @@
               <SvelteComponent size={20} />{c.name}
             </a>{/each}
         </nav>
-        <button class="filter" onclick={() => filters.showModal()}>
+        <button class="filter" disabled={!loaded} onclick={openFilters}>
           <SlidersHorizontal size={18} />Filters{avail || price || cut ? ' •' : ''}
         </button>
         <label class="sorting">
@@ -500,7 +540,7 @@
             {@render favourite(product)}
           </div>
           <span>
-            {available(product) ? 'In stock' : 'Sold out'}
+            {available(product, selected) ? 'In stock' : 'Sold out'}
           </span>
           <p>{product.description}</p>
           <h2>Choose pack</h2>
@@ -508,12 +548,24 @@
             {#each product.packs.filter((v, i, a) => a.findIndex((w) => w.weight === v.weight && w.basis === v.basis) === i) as v}
               <button
                 class={[{ chosen: selected?.weight === v.weight && selected?.basis === v.basis }]}
-                disabled={!loaded}
+                aria-pressed={selected?.weight === v.weight && selected?.basis === v.basis}
+                disabled={!loaded ||
+                  !product.packs.some(
+                    (w) => w.weight === v.weight && w.basis === v.basis && available(product, w),
+                  )}
                 onclick={() =>
                   (selected =
                     product.packs.find(
-                      (w) => w.cut === selected?.cut && w.weight === v.weight && w.basis === v.basis,
-                    ) || v)}
+                      (w) =>
+                        w.cut === selected?.cut &&
+                        w.weight === v.weight &&
+                        w.basis === v.basis &&
+                        available(product, w),
+                    ) ||
+                    product.packs.find(
+                      (w) => w.weight === v.weight && w.basis === v.basis && available(product, w),
+                    ) ||
+                    v)}
               >
                 {weight(v)} · {label(v.basis)}
               </button>{/each}
@@ -522,6 +574,7 @@
           <div class="choices">
             {#each product.packs.filter((v) => v.weight === selected?.weight && v.basis === selected?.basis) as v}<button
                 class={[{ chosen: selected.id === v.id }]}
+                aria-pressed={selected.id === v.id}
                 disabled={!loaded || !available(product, v)}
                 onclick={() => (selected = v)}
               >
@@ -531,38 +584,40 @@
               </button>{/each}
           </div>
           <p>
-            {money(selected.price)} / {weight(selected)} · {label(selected?.basis)}{#if selected.yield_g}
+            {money(selected.price + selected.fee)} / {weight(selected)} · {label(
+              selected?.basis,
+            )}{#if selected.yield_g}
               · Estimated yield {selected.yield_g} g{/if}
           </p>
           {#if earliest}<p>Earliest slot · {time(earliest)}</p>{/if}
           {#if product.source}<p>{product.source}</p>{/if}
           <a href={url('policies')}>{names.policies}</a>
           <div class="purchase">
-            {@render step(
-              qty,
-              (n) => (qty = n),
-              Math.min(20, Math.floor(product.stock / selected.raw)),
-            )}<button
+            {@render step(qty, (n) => (qty = n), maxQty)}<button
               class="btn grow"
-              disabled={!loaded || busy || !available(product, selected)}
+              disabled={!loaded || busy || !maxQty || !available(product, selected)}
               onclick={() => selected && add(selected, qty)}
             >
-              {params.edit ? 'Update cart' : 'Add to cart'} · {money(
-                (selected.price + selected.fee) * qty,
-              )}
+              {#if !available(product, selected)}Sold out{:else if !maxQty}Cart limit reached{:else}
+                {params.edit ? 'Update cart' : 'Add to cart'} · {money(
+                  (selected.price + selected.fee) * qty,
+                )}
+              {/if}
             </button>
           </div>
         </section>
       </div>
       {#if product.reviews.length}<h2>Verified buyers</h2>
         {#each product.reviews as review}<p>★ {review.rating} · {review.body}</p>{/each}{/if}
-      <h2 class="sectionTitle">You may also like</h2>
-      <div class="gridMenu">
-        {#each products.filter((p) => p !== product && available(p)).slice(0, 4) as p}{@render card(
-            p,
-            false,
-          )}{/each}
-      </div>
+      {#if products.some((p) => p !== product && available(p))}
+        <h2 class="sectionTitle">You may also like</h2>
+        <div class="gridMenu">
+          {#each products.filter((p) => p !== product && available(p)).slice(0, 4) as p}{@render card(
+              p,
+              false,
+            )}{/each}
+        </div>
+      {/if}
     {:else if isCart}
       <h1>{heading}</h1>
       {#if undo}<button
@@ -574,7 +629,8 @@
         >
           Removed · Undo
         </button>{/if}
-      {#if count}
+      {#if !loaded}<p role="status">Loading cart…</p>
+      {:else if count}
         {#each lines as line}
           {const f = $derived(line.entry)}
           <div class="panel cartLine">
@@ -582,7 +638,8 @@
               <div class="grow">
                 <h2>{f.p.name}</h2>
                 <p>{weight(f.v)} · {label(f.v.basis)} · {label(f.v.cut)} {f.v.details}</p>
-                <strong>{money(f.v.price)} + {money(f.v.fee)}</strong>
+                <strong>{money((f.v.price + f.v.fee) * line.n)}</strong>
+                {#if line.n > 1}<small> · {money(f.v.price + f.v.fee)} each</small>{/if}
                 <div class="row">
                   <a href={url('product/' + f.p.slug) + '?edit=' + line.id}> Edit cut </a><button
                     onclick={() => change(line.id, 0, true)}
@@ -591,7 +648,7 @@
                   </button>
                 </div>
               </div>
-              {@render step(line.n, (n) => change(line.id, n), 20)}{:else}Unavailable item{/if}
+              {@render step(line.n, (n) => change(line.id, n), limit(f.p, f.v))}{:else}Unavailable item{/if}
             <button class="icon" aria-label="Remove" onclick={() => change(line.id, 0)}>
               <Trash2 size={19} />
             </button>
@@ -621,18 +678,36 @@
         </section>
         {#if shop.enabled}<a
             class={['btn primaryBar', { disabled: invalid || busy }]}
-            href={me ? next() : url('login') + '?next=' + encodeURIComponent(next())}
+            aria-disabled={invalid || busy}
+            href={invalid || busy
+              ? undefined
+              : me
+                ? next()
+                : url('login') + '?next=' + encodeURIComponent(next())}
           >
             {names.checkout}<ArrowRight size={20} />
           </a>{:else}<p>{explain('CLOSED')}</p>{/if}
       {:else}<p>Your cart is empty.</p>
         <a href={url()} class="btn">{names.shop}</a>{/if}
       {#each rows(saved) as s}{#if s.entry}<div class="panel between">
-            {s.entry.p.name}<button
+            <span>
+              {s.entry.p.name} × {s.n}<br /><small>{weight(s.entry.v)} · {label(s.entry.v.cut)}</small>
+            </span><button
+              disabled={busy}
               onclick={() => {
                 const rest = { ...saved }
                 delete rest[s.id]
-                save({ ...cart, [s.id]: s.n }, rest)
+                const total = (cart[s.id] || 0) + s.n
+                if (
+                  !s.entry ||
+                  !available(s.entry.p, s.entry.v) ||
+                  total > limit(s.entry.p, s.entry.v)
+                ) {
+                  error = 'Not enough stock to move these packs into your cart.'
+                  document.querySelector('main')?.scrollIntoView()
+                  return
+                }
+                save({ ...cart, [s.id]: total }, rest)
               }}
             >
               Move to cart
@@ -643,6 +718,13 @@
     {/if}
   </main>
   <footer class="wrap">
+    <div class="choices">
+      <a href="/policies#privacy">Privacy</a><a href="/policies#terms">Terms</a><a
+        href="/policies#refunds"
+      >
+        Cancellation and refunds
+      </a><a href="/policies#shipping">Shipping</a>
+    </div>
     <div class="choices">
       {#each ['delivery', 'about', 'contact', 'help', 'policies'] as s}<a href={url(s)}>
           {names[s]}
@@ -656,23 +738,24 @@
     {#if count && list}<a class="stickyCart btn" href={url('cart')}>
         {count} · {money(subtotal + prep)} <span>View cart →</span>
       </a>
-    {:else}<nav class="bottom">
-        {#each ['', 'shop', 'orders', 'account'] as key, i}{const SvelteComponent_1 = $derived(
-            [House, Store, ClipboardList, UserRound][i],
-          )}
-          <a class={[{ current: route === key }]} href={url(key)}>
-            <SvelteComponent_1 size={21} />{names[key]}
-          </a>{/each}
-      </nav>{/if}{/if}
+    {/if}
+    <nav class="bottom" aria-label="Main navigation">
+      {#each ['', 'shop', 'orders', 'account'] as key, i}{const SvelteComponent_1 = $derived(
+          [House, Store, ClipboardList, UserRound][i],
+        )}
+        <a class={[{ current: route === key }]} href={url(key)}>
+          <SvelteComponent_1 size={21} />{names[key]}
+        </a>{/each}
+    </nav>{/if}
   <dialog bind:this={filters}>
-    <form method="dialog" class="stack" onsubmit={refresh}>
+    <form method="dialog" class="stack" onsubmit={applyFilters}>
       <div class="between">
         <h2>Filters</h2>
-        <button aria-label="Close"><X /></button>
+        <button type="button" aria-label="Close" onclick={() => filters.close()}><X /></button>
       </div>
-      <label><input type="checkbox" bind:checked={avail} /> In stock only</label>
+      <label><input type="checkbox" bind:checked={draft.avail} /> In stock only</label>
       <label>
-        Cut<select bind:value={cut}>
+        Cut<select bind:value={draft.cut}>
           <option value="">
             Any
           </option>{#each ['whole', 'cleaned', 'curry', 'fry', 'boneless'] as k}<option value={k}>
@@ -681,13 +764,16 @@
         </select>
       </label>
       <label>
-        Max pack price<select bind:value={price}>
+        Max pack price<select bind:value={draft.price}>
           <option value={0}>Any</option>{#each [15000, 25000, 50000, 100000] as n}<option value={n}>
               {money(n)}
             </option>{/each}
         </select>
       </label>
       <button class="btn">Apply</button>
+      <button type="button" onclick={() => (draft = { avail: false, cut: '', price: 0 })}>
+        Reset filters
+      </button>
     </form>
   </dialog>
   <dialog bind:this={locationSheet}>
@@ -701,8 +787,10 @@
           disabled={z.paused}
           onclick={() => chooseZone(z.id)}
         >
-          {z.name}
-          {z.pin} · {money(z.pickup ? 0 : z.fee)}
+          <span>
+            {z.name}
+            {z.pin} · {z.paused ? 'Paused' : z.pickup || !z.fee ? 'Free' : money(z.fee)}
+          </span>
           {#if zone === z}<Check />{/if}
         </button>{/each}
       <a href={url('addresses')}>{names.addresses}</a>
@@ -718,7 +806,9 @@
     <Heart size={19} fill={me?.favourites.includes(p.id) ? 'currentColor' : 'none'} />
   </button>{/snippet}
 {#snippet card(p: Product, priority: boolean)}
-  {const v = $derived(current(p))}{const href = $derived(url('product/' + p.slug))}
+  {const v = $derived(current(p))}{const href = $derived(
+    url('product/' + p.slug) + (cut || price ? '?pack=' + encodeURIComponent(v.id) : ''),
+  )}
   <article class="card">
     <a class="photo" {href}>
       <img
@@ -739,13 +829,13 @@
     <div class="cardBody">
       <div class="between">
         <h2><a {href}>{p.name}</a></h2>
-        <span class={['stock', { out: !available(p) }]}>
-          {available(p) ? 'In stock' : 'Sold out'}
+        <span class={['stock', { out: !available(p, v) }]}>
+          {available(p, v) ? 'In stock' : 'Sold out'}
         </span>
       </div>
       <div class="price"><strong>{money(v.price + v.fee)}</strong> / {weight(v)}</div>
       <small>{label(v.basis)}</small>
-      {#if !available(p)}<button disabled class="outline">Sold out</button>
+      {#if !available(p, v)}<button disabled class="outline">Sold out</button>
       {:else if p.packs.length > 1}<a class="outline" {href}>
           {p.packs.some((w) => w.cut !== v.cut) ? 'Choose cut' : 'Choose pack'}<Plus size={18} />
         </a>
