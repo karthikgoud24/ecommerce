@@ -2,6 +2,8 @@
 
 ## Connect GitHub
 
+Select **Asia Pacific (Mumbai)** (`ap-south-1`) in the [Amplify console](https://ap-south-1.console.aws.amazon.com/amplify/home?region=ap-south-1). This project uses Mumbai for deployments from Hyderabad. Amplify Gen 3 was unavailable in the Hyderabad region when checked. Selecting an AWS region does not change shop addresses or delivery zones.
+
 In the Amplify Gen 3 console, select GitHub and authorize access to `karthikgoud24/ecommerce`. Choose `main` and use the repository root. The production branch can automatically deploy on push. Use an isolated preview branch for testing before opening the shop.
 
 Use the free Basic plan with overages off. If AWS shows zero app or backend capacity, resolve the account limits before proceeding. Linking GitHub still requires those quotas.
@@ -25,7 +27,7 @@ Run `npm ci` on a clean checkout. Start Docker and close other Vite instances fo
 
 ## Preview
 
-Run `aws login`, select your intended region and verify the account with `aws sts get-caller-identity`. Check `aws amplifygen3 app list` for a naming conflict with shore-market. Run `npm run build` and `npm run deploy`. This targets preview. Keep access controls enabled. Set STAGE to preview and SHOP_ORIGIN to the HTTPS origin from the Visit URL without a trailing slash. Redeploy after changing variables. Check /health, the storefront, owner login and an image upload.
+Run `aws login` and verify the account with `aws sts get-caller-identity`. Check `aws amplifygen3 app list --region ap-south-1` for a naming conflict with shore-market. Run `npm run build` and `npm run deploy`. The deploy script explicitly targets preview in Mumbai. Use `--region ap-south-1` for subsequent Amplify commands. Keep access controls enabled. Set STAGE to preview and SHOP_ORIGIN to the HTTPS origin from the Visit URL without a trailing slash. Redeploy after changing variables. Check /health, the storefront, owner login and an image upload.
 
 ## Owner
 

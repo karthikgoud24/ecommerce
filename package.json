@@ -18,7 +18,7 @@
     "db:reset": "node scripts/local.mjs reset",
     "db:test": "node --test tests/db.test.mjs",
     "test:e2e": "playwright test",
-    "deploy": "aws amplifygen3 deploy --env preview",
+    "deploy": "aws amplifygen3 deploy --env preview --region ap-south-1",
     "backup": "node --env-file-if-exists=.env scripts/manage.mjs backup",
     "restore": "node --env-file-if-exists=.env scripts/manage.mjs restore",
     "restore:test": "node scripts/restore-test.mjs",
