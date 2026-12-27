@@ -81,7 +81,13 @@ export async function otp(e: RequestEvent, op: string, p: unknown) {
           ? await widget('retryOtp', {
               widgetId,
               reqId: prev,
-              retryChannel: input.channel === 'sms' ? cfg().SMS_CHANNEL : cfg().WHATSAPP_CHANNEL,
+              // MSG91's default SMS-only widget selects its own retry channel.
+              retryChannel:
+                input.channel === 'whatsapp'
+                  ? cfg().WHATSAPP_CHANNEL
+                  : cfg().SMS_CHANNEL === 'default'
+                    ? undefined
+                    : cfg().SMS_CHANNEL,
             })
           : await widget('sendOtp', { widgetId, identifier: '91' + input.phone })
     const req = z

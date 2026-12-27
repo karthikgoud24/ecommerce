@@ -12,7 +12,7 @@
     "lint": "eslint src",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "vitest run tests/unit.test.ts",
+    "test": "vitest run tests/unit.test.ts tests/msg91.test.ts",
     "db:start": "node scripts/local.mjs start",
     "db:stop": "node scripts/local.mjs stop",
     "db:reset": "node scripts/local.mjs reset",
