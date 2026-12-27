@@ -18,9 +18,22 @@ async function widget(action: string, p: object): Promise<Widget> {
     body: JSON.stringify(p),
     signal: AbortSignal.timeout(8000),
   })
-  if (!res.ok) throw Error('PROVIDER')
-  const data = (await res.json()) as Widget
-  if (data.type !== 'success') throw Error(action.startsWith('verify') ? 'CODE' : 'PROVIDER')
+  const data = (await res.json().catch(() => null)) as Widget | null
+  if (!res.ok || data?.type !== 'success') {
+    // MSG91 can return HTTP 200 for a widget configuration error, even after
+    // our Turnstile check succeeds. Never return its raw response to the caller.
+    const message = typeof data?.message === 'string' ? data.message : ''
+    if (/invalid captcha token/i.test(message)) throw Error('WIDGET_CAPTCHA')
+    if (res.status === 429) throw Error('RATE')
+    if (
+      res.ok &&
+      data?.type === 'error' &&
+      action === 'verifyOtp' &&
+      !/authkey|authentication|permission|access denied|widget/i.test(message)
+    )
+      throw Error('CODE')
+    throw Error('PROVIDER')
+  }
   return data
 }
 export async function rate(e: RequestEvent, k: string, max = 100, seconds = 60) {

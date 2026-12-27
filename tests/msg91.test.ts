@@ -107,6 +107,20 @@ describe('MSG91 widget without network delivery', () => {
     await expect(otp(event, 'verify', { code: '123456' })).rejects.toThrow('CODE')
     expect(mocks.cookie).not.toHaveBeenCalled()
   })
+  it.each([
+    [200, 'Invalid Captcha Token.', 'WIDGET_CAPTCHA'],
+    [403, 'Invalid Captcha Token.', 'WIDGET_CAPTCHA'],
+    [200, 'AuthenticationFailure', 'PROVIDER'],
+    [429, 'Too many requests', 'RATE'],
+  ] as const)('handles provider rejection %s / %s after Turnstile', async (status, message, code) => {
+    transport
+      .mockResolvedValueOnce(captcha())
+      .mockResolvedValueOnce(Response.json({ type: 'error', message }, { status }))
+    await expect(otp(event, 'send', input)).rejects.toThrow(code)
+    expect(mocks.rpc.mock.calls.some(([op]) => op === 'sent')).toBe(false)
+    expect(mocks.cookie).not.toHaveBeenCalled()
+    expect(transport).toHaveBeenCalledTimes(2)
+  })
   it('never sends with an invalid bot challenge', async () => {
     transport.mockResolvedValueOnce(Response.json({ success: false }))
     await expect(otp(event, 'send', input)).rejects.toThrow('CAPTCHA')

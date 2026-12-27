@@ -16,6 +16,8 @@ const errors: Record<string, string> = {
   CAPTCHA: 'Complete the security check again.',
   DENIED: 'Access denied.',
   PAYMENT: 'Check payment details.',
+  WIDGET_CAPTCHA:
+    'The SMS service requires a different security check. Please tell the shop before retrying.',
   PROVIDER: 'Messaging is unavailable. Try later or contact the shop.',
 }
 export function explain(e: unknown) {

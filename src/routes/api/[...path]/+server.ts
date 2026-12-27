@@ -57,7 +57,7 @@ export const POST: RequestHandler = async (e) => {
   } catch (err) {
     const msg = err instanceof ZodError ? 'INPUT' : err instanceof Error ? err.message : ''
     const code =
-      /^(RATE|SMS_LIMIT|AUTH|UNAVAILABLE|PROVIDER|CAPTCHA|DENIED|EXPIRED|CODE|FRESH|CLOSED|IMAGE|INPUT|STALE|SLOT|ZONE|PIN|MINIMUM|PAYMENT|STOCK|KEY|LIMIT|EMPTY|COUPON|STAGE|REASON|SLUG)$/.test(
+      /^(RATE|SMS_LIMIT|AUTH|UNAVAILABLE|PROVIDER|WIDGET_CAPTCHA|CAPTCHA|DENIED|EXPIRED|CODE|FRESH|CLOSED|IMAGE|INPUT|STALE|SLOT|ZONE|PIN|MINIMUM|PAYMENT|STOCK|KEY|LIMIT|EMPTY|COUPON|STAGE|REASON|SLUG)$/.test(
         msg,
       )
         ? msg
@@ -74,7 +74,7 @@ export const POST: RequestHandler = async (e) => {
               ? 403
               : code === 'RATE' || code === 'SMS_LIMIT'
                 ? 429
-                : code === 'UNAVAILABLE' || code === 'PROVIDER'
+                : code === 'UNAVAILABLE' || code === 'PROVIDER' || code === 'WIDGET_CAPTCHA'
                   ? 503
                   : 400,
       },
