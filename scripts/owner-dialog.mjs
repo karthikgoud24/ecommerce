@@ -1,6 +1,7 @@
-// Windows-only, local first-owner setup. Private fields use anonymous pipes,
+// Windows-only, local owner setup. Private fields use anonymous pipes,
 // never process arguments, a web server, a hosted QR generator, or log files.
 import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 const start = String.raw`
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Windows.Forms
@@ -90,19 +91,16 @@ try{
   }
 }finally{$timer.Dispose();$win.Dispose();$stream.Dispose()}
 `
-function desktop(body, payload) {
-  const result = spawnSync(
-    'powershell.exe',
-    ['-NoProfile', '-STA', '-NonInteractive', '-Command', start + body],
-    {
-      encoding: 'utf8',
-      input: JSON.stringify(payload),
-      stdio: ['pipe', 'pipe', 'pipe'],
-      timeout: payload.test ? 30000 : ((payload.seconds || 1200) + 30) * 1000,
-      // SW_HIDE can hide the first WinForms window along with the console.
-      windowsHide: Boolean(payload.test),
-    },
-  )
+function desktop(body, payload, file) {
+  const source = file ? ['-File', file] : ['-Command', start + body]
+  const result = spawnSync('powershell.exe', ['-NoProfile', '-STA', '-NonInteractive', ...source], {
+    encoding: 'utf8',
+    input: JSON.stringify(payload),
+    stdio: ['pipe', 'pipe', 'pipe'],
+    timeout: payload.test ? 30000 : ((payload.seconds || 1200) + 30) * 1000,
+    // SW_HIDE can hide the first WinForms window along with the console.
+    windowsHide: Boolean(payload.test),
+  })
   if (result.status !== 0) {
     console.error('Window process status', result.status, result.error?.code || result.signal)
     throw Error('Local form unavailable')
@@ -111,6 +109,10 @@ function desktop(body, payload) {
 }
 export function enrollDialog(values, test, seconds = 1200) {
   return desktop(dialog, { ...values, test, seconds })
+}
+export function passwordDialog(password, test = false) {
+  const file = fileURLToPath(new URL('./owner-password.ps1', import.meta.url))
+  return desktop('', { password, test }, file)
 }
 export function notify(message, ok) {
   desktop(

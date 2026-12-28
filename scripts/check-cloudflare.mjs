@@ -23,10 +23,10 @@ try {
       SHOP_ORIGIN: base,
       CF_DATABASE_URL:
         'postgres://shore:' + encodeURIComponent(db.password) + '@127.0.0.1:55449/postgres',
-      CF_OWNER_EMAIL: owner.email,
+      CF_OWNER_EMAIL: owner.email.toUpperCase(),
       OWNER_ID: owner.id,
       OWNER_TOTP_SECRET: owner.secret,
-      CF_OWNER_PASSWORD_SHA256: createHash('sha256').update(owner.password).digest('hex'),
+      CF_OWNER_PASSWORD_SHA256: createHash('sha256').update(owner.password).digest('hex').toUpperCase(),
     }
     writeFileSync(
       file,
@@ -119,6 +119,8 @@ try {
     await check('/api/payments/webhook', 403, {})
     await check('/product/rohu')
     const login = { email: owner.email, password: owner.password }
+    const expired = await check('/api/admin/totp', 400, { code: '000000' })
+    assert.equal((await expired.json()).code, 'EXPIRED')
     await check('/api/admin/password', 403, { ...login, password: 'invalid-fixture' })
     const challenge = await check('/api/admin/password', 200, login)
     assert.equal((await challenge.json()).data.secret, '')
@@ -134,6 +136,22 @@ try {
     await check('/admin', 303)
   }
   browser = await chromium.launch()
+  if (!remote) {
+    const form = await browser.newPage({ ignoreHTTPSErrors: true })
+    await form.goto(base + '/admin/login')
+    await form.getByLabel('Email').fill(owner.email)
+    await form.getByLabel('Password').fill('invalid-fixture')
+    await form.getByRole('button', { name: 'Continue' }).click()
+    const alert = form.getByRole('alert')
+    await alert.filter({ hasText: 'Email or password not accepted' }).waitFor()
+    await form.getByLabel('Password').fill('a'.repeat(64))
+    await form.getByRole('button', { name: 'Continue' }).click()
+    await alert.filter({ hasText: 'Cloudflare hash' }).waitFor()
+    await form.getByLabel('Password').fill(owner.password)
+    await form.getByRole('button', { name: 'Continue' }).click()
+    await form.getByLabel('Authenticator code').waitFor()
+    await form.close()
+  }
   const page = await browser.newPage({ ignoreHTTPSErrors: !remote })
   let issues = 0
   page.on('pageerror', () => issues++)

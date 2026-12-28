@@ -8,6 +8,7 @@
   "scripts": {
     "owner:check": "node scripts/owner-setup.mjs --check",
     "owner:setup": "node scripts/owner-setup.mjs --enroll",
+    "owner:password": "node scripts/owner-setup.mjs --update-login",
     "dev": "vite dev --host 127.0.0.1",
     "build": "vite build && node scripts/amplify-bundle.mjs",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",

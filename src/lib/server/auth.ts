@@ -173,13 +173,15 @@ export async function ownerLogin(e: RequestEvent, op: string, p: unknown) {
         return { signedIn: true }
       }
     } else if (worker) {
-      const expected = cfg().CF_OWNER_PASSWORD_SHA256
+      // A dashboard paste can add whitespace to the secret or use uppercase hex.
+      // Compare the password exactly as entered.
+      const expected = cfg().CF_OWNER_PASSWORD_SHA256?.trim().toLowerCase()
       if (
         !expected ||
         !/^[a-f0-9]{64}$/.test(expected) ||
         !cfg().OWNER_TOTP_SECRET ||
         !timingSafeEqual(Buffer.from(await hash(input.password)), Buffer.from(expected)) ||
-        input.email.toLowerCase() !== cfg().CF_OWNER_EMAIL?.toLowerCase()
+        input.email.toLowerCase() !== cfg().CF_OWNER_EMAIL?.trim().toLowerCase()
       )
         throw Error('DENIED')
       factor = await identity()
@@ -214,7 +216,7 @@ export async function ownerLogin(e: RequestEvent, op: string, p: unknown) {
     !binding ||
     !(await rpc('take_login', { bucket_name: 'login' + (await hash(binding + pending + factor)) }))
   )
-    throw Error('DENIED')
+    throw Error('EXPIRED')
   const token = random()
   if (import.meta.env.DEV && local) {
     if (!(await import('./dev')).totp(code)) throw Error('DENIED')

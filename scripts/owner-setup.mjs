@@ -1,4 +1,4 @@
-// First owner only. No public registration route and no secrets on the command line.
+// Private owner management. No public registration route or secrets on the command line.
 import { randomBytes, randomUUID, createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -7,7 +7,7 @@ import { TOTP, Secret } from 'otpauth'
 import QRCode from 'qrcode'
 import pg from 'pg'
 import { z } from 'zod'
-import { enrollDialog, notify } from './owner-dialog.mjs'
+import { enrollDialog, notify, passwordDialog } from './owner-dialog.mjs'
 
 const origin = 'https://ecommerce.gkarthikgoud2412.workers.dev'
 const names = ['CF_OWNER_EMAIL', 'CF_OWNER_PASSWORD_SHA256', 'OWNER_ID', 'OWNER_TOTP_SECRET']
@@ -54,10 +54,10 @@ function activeBindings() {
     bindings.get('CF_DATABASE_URL')?.type !== 'secret_text'
   )
     throw Error('Unexpected Worker')
-  return bindings
+  return { bindings, version: active[0].version_id }
 }
 function emptyWorker() {
-  const current = activeBindings()
+  const { bindings: current } = activeBindings()
   if (names.some((k) => current.has(k))) throw Error('Owner already configured')
   return current
 }
@@ -102,6 +102,18 @@ async function shopClient() {
   }
   return { bindings, publish: (secrets) => cloudRequest(path + '/secrets-bulk', token, secrets) }
 }
+async function verifyPassword(email, password) {
+  const response = await fetch(origin + '/api/admin/password', {
+    method: 'POST',
+    redirect: 'error',
+    headers: { 'Content-Type': 'application/json', origin },
+    body: JSON.stringify({ email, password }),
+    signal: AbortSignal.timeout(15000),
+  })
+  if (response.ok && (await response.json()).data?.secret === '') return true
+  console.error('Owner password check HTTP', response.status)
+  return false
+}
 async function publishOwner(client, values, password) {
   const secrets = Object.fromEntries(
     names.map((name) => [name, { name, type: 'secret_text', text: values[name] }]),
@@ -120,15 +132,7 @@ async function publishOwner(client, values, password) {
         throw Error('Unexpected existing credentials')
       // A lost response could mean the update succeeded. Never overwrite.
       try {
-        const response = await fetch(origin + '/api/admin/password', {
-          method: 'POST',
-          redirect: 'error',
-          headers: { 'Content-Type': 'application/json', origin },
-          body: JSON.stringify({ email: values.CF_OWNER_EMAIL, password }),
-          signal: AbortSignal.timeout(15000),
-        })
-        if (response.ok && (await response.json()).data?.secret === '') return live
-        console.error('Owner password check HTTP', response.status)
+        if (await verifyPassword(values.CF_OWNER_EMAIL, password)) return live
       } catch {
         console.error('Waiting for the new owner configuration.')
       }
@@ -226,8 +230,74 @@ async function activate(values, password) {
     await db.end()
   }
 }
+async function existingOwner() {
+  const { bindings, version } = activeBindings()
+  if (!names.every((name) => bindings.get(name)?.type === 'secret_text'))
+    throw Error('Incomplete owner settings')
+  const client = await shopClient()
+  if (!preserved(bindings, await client.bindings())) throw Error('Worker settings changed')
+  const db = await connect()
+  try {
+    const { rows } = await db.query(
+      "select doc->>'name' as shop, (select count(*) = 1 and bool_and(active) from market.owners) as ready from market.settings",
+    )
+    if (rows.length !== 1 || rows[0].shop !== 'Karimnagar Fish Shop' || !rows[0].ready)
+      throw Error('Expected a single active owner')
+  } finally {
+    await db.end()
+  }
+  return { client, bindings, version }
+}
+
+async function updateLogin() {
+  stage = 'checking the active shop and owner'
+  const initial = await existingOwner()
+  stage = 'confirming the change on this computer'
+  const password = randomBytes(24).toString('base64url')
+  console.log('Waiting for your confirmation in the private password window.')
+  const email = passwordDialog(password).trim().toLowerCase()
+  if (!email) {
+    console.log('Cancelled. No changes made.')
+    return
+  }
+  z.string().email().max(254).parse(email)
+  stage = 'rechecking the live owner and deployment'
+  const current = await existingOwner()
+  if (current.version !== initial.version) throw Error('Worker changed during confirmation')
+  stage = 'saving the email and password hash'
+  // Explicitly limit the change to the two login fields. Never resend or replace MFA.
+  const digest = createHash('sha256').update(password).digest('hex')
+  try {
+    await current.client.publish({
+      CF_OWNER_EMAIL: { name: 'CF_OWNER_EMAIL', type: 'secret_text', text: email },
+      CF_OWNER_PASSWORD_SHA256: {
+        name: 'CF_OWNER_PASSWORD_SHA256',
+        type: 'secret_text',
+        text: digest,
+      },
+    })
+  } catch {
+    console.error('Could not confirm the write. Checking the live shop without repeating the update.')
+  }
+  stage = 'verifying the new login'
+  for (const wait of [3000, 5000, 9000]) {
+    await delay(wait)
+    if (!preserved(current.bindings, await current.client.bindings()))
+      throw Error('Worker settings changed')
+    if (await verifyPassword(email, password).catch(() => false)) {
+      console.log('Live owner email and password verified. Authenticator and owner ID unchanged.')
+      notify(
+        'Your new sign-in was verified. Use your saved password and the current code from your existing Shop owner entry at the admin login page.',
+        true,
+      )
+      return
+    }
+  }
+  throw Error('Unable to verify the new login')
+}
 const mode = process.argv[2]
 async function main() {
+  if (process.platform === 'win32' && mode === '--update-login') return updateLogin()
   if (process.platform !== 'win32' || !['--check', '--enroll', '--test-dialog'].includes(mode))
     throw Error('Choose setup mode')
   if (mode !== '--test-dialog') await check()
@@ -295,7 +365,7 @@ async function main() {
 }
 main().catch(() => {
   console.error('Owner setup stopped while ' + stage + '. No credential values are logged.')
-  if (mode === '--enroll')
+  if (mode === '--enroll' || mode === '--update-login')
     notify(
       'Setup stopped while ' + stage + '. Keep your saved details until the configuration is checked.',
       false,

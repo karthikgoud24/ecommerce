@@ -17,6 +17,7 @@
     error = $state(''),
     busy = $state(false)
   async function login() {
+    if (busy) return
     busy = true
     error = ''
     try {
@@ -26,7 +27,7 @@
       } else {
         const result = await api<{ secret?: string; signedIn?: boolean }>(
           'password',
-          { email, password },
+          { email: email.trim(), password },
           true,
         )
         password = ''
@@ -35,10 +36,23 @@
         otp = true
       }
     } catch (e) {
-      error =
-        e instanceof Error && e.message === 'RATE'
-          ? 'Too many sign-in attempts. Wait 10 minutes before trying again.'
-          : 'Sign-in failed. Check credentials and start again.'
+      const reason = e instanceof Error ? e.message : ''
+      if (reason === 'RATE') {
+        error = 'Too many sign-in attempts. Wait 10 minutes before trying again.'
+      } else if (reason === 'EXPIRED') {
+        error = 'This sign-in expired. Allow cookies and start again in the same tab.'
+      } else if (reason !== 'DENIED' && reason !== 'INPUT') {
+        error = 'The shop could not complete sign-in. Check your connection and try again shortly.'
+      } else if (otp) {
+        error = 'Code rejected. Start again and use a fresh code from the latest Shop owner entry.'
+      } else if (/^[a-f0-9]{64}$/i.test(password.trim())) {
+        error =
+          'This looks like a Cloudflare hash. Enter the password you saved in your password manager.'
+      } else {
+        error =
+          'Email or password not accepted. Check the owner email and the most recent saved password.'
+      }
+      password = ''
       otp = false
       code = ''
       secret = ''
@@ -71,6 +85,7 @@
       }}
     >
       {#if otp}
+        <p>Use the latest Shop owner entry in your authenticator. Codes change every 30 seconds.</p>
         {#if secret}<p>Add this secret to your authenticator now. It is shown once.</p>
           <code>{secret}</code>{/if}
         <label>

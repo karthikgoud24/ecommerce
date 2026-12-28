@@ -68,6 +68,14 @@ The first-owner command refuses existing owners or owner credentials. It also ch
 
 Setup checks for existing secrets before retrying a publish. It verifies the password against the configured shop without opening an admin session. If interrupted during activation, check both the Worker secret names and the owner row before recovery. Keep the saved password and authenticator entry. Do not reset the database or run the bootstrap script. A cancelled enrollment before activation writes no credentials. Remove any unused authenticator entry before starting over.
 
+## Changing an existing owner's email and password
+
+From the same private Windows checkout, run `npm run owner:password`. It requires Cloudflare deployment access, the local Windows-protected database configuration and exactly one active owner. The command checks the shop before showing a private window. Enter the owner email, save the new password in your password manager, confirm that you saved it and select **Update sign-in**. Cancelling the form leaves the live credentials unchanged.
+
+The command rechecks the active version, updates only `CF_OWNER_EMAIL` and `CF_OWNER_PASSWORD_SHA256` together and tests the new credentials at the shop's password step. The owner ID and authenticator stay the same. Use the saved password on the [sign-in page](https://ecommerce.gkarthikgoud2412.workers.dev/admin/login). Keep the hash in Cloudflare. Finish signing in with a fresh six-digit code from the paired Shop owner entry. If the update cannot be verified, keep the new password while checking deployment status.
+
+Changing the password does not end existing sessions. To sign out all owner devices, open **Audit** immediately after signing in and choose **Revoke owner sessions**. This also signs you out.
+
 ## Secrets and launch gates
 
 Use **Cloudflare Dashboard → Workers & Pages → ecommerce → Settings → Variables and Secrets**. Choose Secret for private values, or run `npx wrangler secret put NAME` in an interactive terminal and enter the value at its hidden prompt. Keep secrets out of source, build output, shell arguments and chat. The placeholder list is in `cloudflare.env.example`.
