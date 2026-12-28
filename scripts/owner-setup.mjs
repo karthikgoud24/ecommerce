@@ -2,6 +2,7 @@
 import { randomBytes, randomUUID, createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { setTimeout as delay } from 'node:timers/promises'
 import { TOTP, Secret } from 'otpauth'
 import QRCode from 'qrcode'
 import pg from 'pg'
@@ -37,6 +38,14 @@ function activeBindings() {
   const active = deployments.sort((a, b) => Date.parse(b.created_on) - Date.parse(a.created_on))[0]
     .versions
   if (active.length !== 1 || active[0].percentage !== 100) throw Error('Unexpected deployment')
+  const versions = JSON.parse(wrangler(['versions', 'list', '--json']))
+  const latest = versions.sort((a, b) => b.number - a.number)[0]
+  if (!latest?.id || latest.id !== active[0].version_id) {
+    console.error(
+      'The latest Worker version is not fully deployed. Resolve the rollout before enrollment.',
+    )
+    throw Error('Pending Worker version')
+  }
   const { resources } = JSON.parse(wrangler(['versions', 'view', active[0].version_id, '--json']))
   const bindings = new Map(resources.bindings.map((b) => [b.name, b]))
   if (
@@ -51,6 +60,93 @@ function emptyWorker() {
   const current = activeBindings()
   if (names.some((k) => current.has(k))) throw Error('Owner already configured')
   return current
+}
+
+// Keep the same in-memory enrollment through a network interruption. Only
+// publish to the signed-in account's existing shop. Never log HTTP bodies.
+async function cloudRequest(path, token, secrets) {
+  const response = await fetch('https://api.cloudflare.com/client/v4' + path, {
+    method: secrets ? 'PATCH' : 'GET',
+    headers: {
+      Authorization: 'Bearer ' + token,
+      'Content-Type': secrets ? 'application/merge-patch+json' : 'application/json',
+    },
+    redirect: 'error',
+    body: secrets ? JSON.stringify({ secrets }) : undefined,
+    signal: AbortSignal.timeout(20000),
+  })
+  const data = await response.json().catch(() => null)
+  if (!response.ok || !data?.success) {
+    const code = data?.errors?.[0]?.code
+    console.error(
+      'Cloudflare HTTP',
+      response.status,
+      'API code',
+      Number.isInteger(code) ? code : 'unknown',
+    )
+    throw Error('Cloudflare request failed')
+  }
+  return data.result
+}
+async function shopClient() {
+  const token = run(process.execPath, ['node_modules/wrangler/bin/wrangler.js', 'auth', 'token'])
+  const accounts = await cloudRequest('/accounts', token)
+  if (accounts.length !== 1 || !/^[a-f0-9]{32}$/.test(accounts[0].id)) throw Error('Ambiguous account')
+  const path = '/accounts/' + accounts[0].id + '/workers/scripts/ecommerce'
+  async function bindings() {
+    const settings = await cloudRequest(path + '/settings', token)
+    const all = new Map(settings.bindings.map((b) => [b.name, b]))
+    if (all.get('SHOP_ORIGIN')?.text !== origin || all.get('STAGE')?.text !== 'cloudflare')
+      throw Error('Unexpected Worker')
+    return all
+  }
+  return { bindings, publish: (secrets) => cloudRequest(path + '/secrets-bulk', token, secrets) }
+}
+async function publishOwner(client, values, password) {
+  const secrets = Object.fromEntries(
+    names.map((name) => [name, { name, type: 'secret_text', text: values[name] }]),
+  )
+  let attempted = false
+  for (let n = 0; n < 4; n++) {
+    if (n) await delay(2500 * n)
+    let live
+    try {
+      live = await client.bindings()
+    } catch {
+      continue
+    }
+    if (names.some((k) => live.has(k))) {
+      if (!attempted || !names.every((k) => live.get(k)?.type === 'secret_text'))
+        throw Error('Unexpected existing credentials')
+      // A lost response could mean the update succeeded. Never overwrite.
+      try {
+        const response = await fetch(origin + '/api/admin/password', {
+          method: 'POST',
+          redirect: 'error',
+          headers: { 'Content-Type': 'application/json', origin },
+          body: JSON.stringify({ email: values.CF_OWNER_EMAIL, password }),
+          signal: AbortSignal.timeout(15000),
+        })
+        if (response.ok && (await response.json()).data?.secret === '') return live
+        console.error('Owner password check HTTP', response.status)
+      } catch {
+        console.error('Waiting for the new owner configuration.')
+      }
+      continue
+    }
+    if (n === 3) break
+    attempted = true
+    try {
+      await client.publish(secrets)
+    } catch (e) {
+      const kind = e.cause?.code
+      console.error(
+        'Checking the deployment after a failed publish.',
+        /^[A-Z_]{1,40}$/.test(kind || '') ? kind : e.name,
+      )
+    }
+  }
+  throw Error('Unable to verify owner secrets')
 }
 
 async function connect() {
@@ -88,7 +184,10 @@ async function emptyDatabase(db) {
 }
 let stage = 'checking the active Cloudflare store and existing owners'
 async function check() {
-  emptyWorker()
+  const active = emptyWorker()
+  const bindings = await (await shopClient()).bindings()
+  if (names.some((k) => bindings.has(k))) throw Error('Owner already configured')
+  if (!preserved(active, bindings)) throw Error('Unexpected Worker settings')
   const db = await connect()
   try {
     await emptyDatabase(db)
@@ -97,9 +196,13 @@ async function check() {
   }
   console.log('Verified the Cloudflare storefront and empty owner table.')
 }
-async function activate(values) {
+function preserved(before, after) {
+  return [...before].every(([k, v]) => after.get(k)?.type === v.type && after.get(k)?.text === v.text)
+}
+async function activate(values, password) {
   stage = 'rechecking that no owner is configured'
   const before = emptyWorker()
+  const client = await shopClient()
   const db = await connect()
   try {
     await db.query('begin')
@@ -108,13 +211,9 @@ async function activate(values) {
     await emptyDatabase(db)
     await db.query('insert into market.owners(id) values($1)', [values.OWNER_ID])
     stage = 'publishing owner secrets to Cloudflare'
-    wrangler(['secret', 'bulk'], JSON.stringify(values))
+    const after = await publishOwner(client, values, password)
     stage = 'confirming all Cloudflare bindings'
-    const after = activeBindings()
-    if (
-      !names.every((k) => after.get(k)?.type === 'secret_text') ||
-      ![...before].every(([k, v]) => after.get(k)?.type === v.type && after.get(k)?.text === v.text)
-    )
+    if (!names.every((k) => after.get(k)?.type === 'secret_text') || !preserved(before, after))
       throw Error('Check bindings')
     stage = 'activating the owner in the shop database'
     await db.query('commit')
@@ -135,15 +234,21 @@ async function main() {
   if (mode === '--check') return
   stage = 'preparing the private enrollment window'
   const password = randomBytes(24).toString('base64url')
+  const label = 'Shop owner ' + randomBytes(2).toString('hex').toUpperCase()
   const totp = new TOTP({
     issuer: 'Karimnagar Fish Shop',
-    label: 'Shop owner',
+    label,
     secret: new Secret({ size: 20 }),
     digits: 6,
     period: 30,
   })
   const qr = await QRCode.toDataURL(totp.toString(), { width: 280, margin: 4 })
-  const props = { password, qr: qr.split(',')[1], email: '', notice: '' }
+  const props = {
+    password,
+    qr: qr.split(',')[1],
+    email: '',
+    notice: 'Use the new entry named ' + label + ' on your phone.',
+  }
   if (mode === '--test-dialog') {
     if (enrollDialog(props, true) !== 'ready') throw Error('Dialog test failed')
     console.log('Local dialog and QR generation passed. No changes made.')
@@ -169,12 +274,15 @@ async function main() {
     }
     if (Date.now() >= until) break
     console.log('Authenticator verified locally. Configuring the first owner.')
-    await activate({
-      OWNER_ID: randomUUID(),
-      CF_OWNER_EMAIL: props.email,
-      CF_OWNER_PASSWORD_SHA256: createHash('sha256').update(password).digest('hex'),
-      OWNER_TOTP_SECRET: totp.secret.base32,
-    })
+    await activate(
+      {
+        OWNER_ID: randomUUID(),
+        CF_OWNER_EMAIL: props.email,
+        CF_OWNER_PASSWORD_SHA256: createHash('sha256').update(password).digest('hex'),
+        OWNER_TOTP_SECRET: totp.secret.base32,
+      },
+      password,
+    )
     console.log('Owner active. Cloudflare bindings and database row verified.')
     notify(
       'Owner access is active. Sign in with your email, saved password and a current code from your authenticator. You can close this window.',

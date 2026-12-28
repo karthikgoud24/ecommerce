@@ -98,11 +98,15 @@ function desktop(body, payload) {
       encoding: 'utf8',
       input: JSON.stringify(payload),
       stdio: ['pipe', 'pipe', 'pipe'],
+      timeout: payload.test ? 30000 : ((payload.seconds || 1200) + 30) * 1000,
       // SW_HIDE can hide the first WinForms window along with the console.
       windowsHide: Boolean(payload.test),
     },
   )
-  if (result.status !== 0) throw Error('Local form unavailable')
+  if (result.status !== 0) {
+    console.error('Window process status', result.status, result.error?.code || result.signal)
+    throw Error('Local form unavailable')
+  }
   return result.stdout.trim()
 }
 export function enrollDialog(values, test, seconds = 1200) {

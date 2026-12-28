@@ -61,10 +61,12 @@ Use the Cloudflare worktree on the Windows account that provisioned the shop. Ru
 
 1. Enter your email. This is your login identifier. The shop does not send a verification email or a password reset link.
 2. Save the generated password in your password manager under the shop's [owner sign-in](https://ecommerce.gkarthikgoud2412.workers.dev/admin/login). The setup window closes after 20 minutes.
-3. Scan the QR code with a TOTP authenticator on your phone. Keep the QR private. Enter the current six digits in the setup window and select **Activate admin**. Wait for the success message.
+3. Scan the QR code with a TOTP authenticator on your phone. Keep the QR private. Match the four-character suffix of the new Shop owner entry to the setup window. Enter the current six digits in the setup window and select **Activate admin**. Wait for the success message.
 4. Open the owner sign-in page, enter your email and saved password, then enter the current authenticator code. Codes refresh every 30 seconds. Use a fresh code for each login. Customer SMS codes cannot authorize admin access.
 
-The first-owner command refuses existing owners or owner credentials. If interrupted during activation, check both the Worker secret names and the owner row before recovery. Keep the saved password and authenticator entry. Do not reset the database or run the bootstrap script. A cancelled enrollment before activation writes no credentials. Remove any unused authenticator entry before starting over.
+The first-owner command refuses existing owners or owner credentials. It also checks that the latest Worker version serves all traffic before asking for a code. After a rollback or a staged rollout, review the code before deploying a tested build. Cloudflare can reject secret edits while a newer version is inactive.
+
+Setup checks for existing secrets before retrying a publish. It verifies the password against the configured shop without opening an admin session. If interrupted during activation, check both the Worker secret names and the owner row before recovery. Keep the saved password and authenticator entry. Do not reset the database or run the bootstrap script. A cancelled enrollment before activation writes no credentials. Remove any unused authenticator entry before starting over.
 
 ## Secrets and launch gates
 
