@@ -270,8 +270,19 @@
     input.value = ''
   }
   function publish() {
+    if (!product.categories.length) {
+      error = 'Select at least one category to save this product.'
+      return
+    }
+    if (product.state === 'published' && !product.photos.length) {
+      error = 'Upload a photo to publish this product, or save it as a draft.'
+      return
+    }
     return save('product', {
       ...product,
+      photoCredits: product.photoCredits?.filter((credit) =>
+        product.photos.some((photo) => photo.src === credit.src),
+      ),
       id: product.id || undefined,
       packs: product.packs.map((v) => ({ ...v, id: v.id || undefined, yield_g: v.yield_g || null })),
     })
@@ -944,10 +955,11 @@
               </label>{/each}
           </div>
           <div class="row">
+            <strong>Category (required)</strong>
             {#each db.categories as item}<label>
                 <input type="checkbox" bind:group={product.categories} value={item.id} />
                 {item.name}
-              </label>{/each}
+              </label>{:else}<a href="/admin/categories">Create a category first</a>{/each}
           </div>
           <div class="row">
             <label><input type="checkbox" bind:checked={product.sold} /> Sold out</label><label>
@@ -957,7 +969,11 @@
           </div>
           <label>Crop position<input type="range" bind:value={focus} /></label>
           <label>
-            Upload photo<input type="file" accept="image/*" onchange={(e) => upload(e.currentTarget)} />
+            Upload photo (required to publish)<input
+              type="file"
+              accept="image/*"
+              onchange={(e) => upload(e.currentTarget)}
+            />
           </label>
           {#each product.photos as img, i}<div class="row">
               <img width="96" src={img.src} alt={img.alt} /><label>
@@ -1107,7 +1123,10 @@
   </dialog>
 </div>
 {#snippet message()}{#if error}<p class="warn" role="alert">
-      {error} <a href="/admin/login">Sign in</a>
+      {error}
+      {#if error === 'Please sign in again to verify owner access.'}<a href="/admin/login">
+          Sign in
+        </a>{/if}
     </p>{:else if note}<p class="notice" role="status">{note}</p>{/if}{/snippet}
 {#snippet row(o: Order)}<button class="orderRow" onclick={() => order(o)}>
     <b>{o.ref}</b>

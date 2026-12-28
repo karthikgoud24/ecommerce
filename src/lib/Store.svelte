@@ -141,6 +141,10 @@
   }
   let gallery = $state(0),
     qty = $state(1)
+  const photoCredit = $derived(
+    product?.photoCredits?.find((credit) => credit.src === product?.photos[gallery]?.src),
+  )
+  const samplePrice = (p: Product) => p.tags?.split(',').some((tag) => tag.trim() === 'sample')
   let selected = $state(
     product?.packs.find((v) => v.id === params.edit) ||
       product?.packs.find((v) => v.id === params.pack && available(product, v)) ||
@@ -529,6 +533,27 @@
             height="495"
             fetchpriority="high"
           />
+          {#if photoCredit}
+            <small class="photoCredit">
+              Reference photo by
+              <a
+                href={'https://commons.wikimedia.org/wiki/File:' +
+                  encodeURIComponent(photoCredit.commonsFile)}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {photoCredit.author}
+              </a>
+              · Cropped ·
+              <a
+                href={'https://creativecommons.org/licenses/' + photoCredit.license + '/4.0/'}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                CC {photoCredit.license.toUpperCase()} 4.0
+              </a>
+            </small>
+          {/if}
           {#if product.photos.length > 1}<div class="row">
               {#each product.photos as ph, i}<button onclick={() => (gallery = i)}>
                   <img src={ph.src} alt={ph.alt} width="64" />
@@ -585,7 +610,8 @@
               </button>{/each}
           </div>
           <p>
-            {money(selected.price + selected.fee)} / {weight(selected)} · {label(
+            {#if samplePrice(product)}Sample price ·
+            {/if}{money(selected.price + selected.fee)} / {weight(selected)} · {label(
               selected?.basis,
             )}{#if selected.yield_g}
               · Estimated yield {selected.yield_g} g{/if}
@@ -835,7 +861,10 @@
         </span>
       </div>
       <div class="price"><strong>{money(v.price + v.fee)}</strong> / {weight(v)}</div>
-      <small>{label(v.basis)}</small>
+      <small>
+        {label(v.basis)}{#if samplePrice(p)}
+          · Sample price{/if}
+      </small>
       {#if !available(p, v)}<button disabled class="outline">Sold out</button>
       {:else if p.packs.length > 1}<a class="outline" {href}>
           {p.packs.some((w) => w.cut !== v.cut) ? 'Choose cut' : 'Choose pack'}<Plus size={18} />

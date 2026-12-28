@@ -758,6 +758,15 @@ footer a,
 .heroPhoto {
   border-radius: 18px;
 }
+.photoCredit {
+  display: block;
+  margin-top: 0.6rem;
+  line-height: 1.5;
+}
+.photoCredit a {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
 .sectionTitle {
   margin: 40px 0 20px;
 }

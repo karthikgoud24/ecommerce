@@ -32,6 +32,7 @@ export type Product = Named & {
   hits: number
   packs: Pack[]
   photos: Photo[]
+  photoCredits?: { src: string; author: string; commonsFile: string; license: 'by' | 'by-sa' }[]
   reviews: { rating: number; body: string }[]
 }
 export type Category = Named & { id: string; rank: number; description?: string }

@@ -5,7 +5,7 @@ import { signed, configuration, recordPayment, type Sale } from '../src/lib/serv
 import { money, weight, phone, csv, day, search, type Product, type Pack } from '../src/lib/model'
 import { actions, edits } from '../src/lib/server/validate'
 import { upload } from '../src/lib/server/upload'
-import { reports } from '../src/lib/admin'
+import { fish, reports } from '../src/lib/admin'
 import type { Dashboard } from '../src/lib/model'
 describe('online payment safeguards', () => {
   it('fails closed without credentials and authenticates the exact body', () => {
@@ -94,6 +94,24 @@ describe('business rules', () => {
   it('requires fields for owner changes', () => {
     expect(edits.product.safeParse({ name: 'x' }).success).toBe(false)
     expect(edits.transition.safeParse({ status: 'delivered' }).success).toBe(false)
+  })
+  it('retains photo credits on import and requires a category and photo to publish', () => {
+    const src = '/uploads/' + crypto.randomUUID() + '.webp'
+    const product = {
+      ...fish(),
+      name: 'Rohu',
+      slug: 'rohu',
+      description: 'Bone-in curry cut',
+      state: 'published',
+      categories: ['fish'],
+      packs: [{ ...fish().packs[0], sku: 'ROHU-500', price: 14000 }],
+      photos: [{ src, alt: 'Whole rohu' }],
+      photoCredits: [{ src, author: 'Photographer', commonsFile: 'Rohu.jpg', license: 'by-sa' }],
+    }
+    expect(edits.import.parse({ products: [product] })).toMatchObject({ products: [product] })
+    expect(edits.product.safeParse({ ...product, categories: [] }).success).toBe(false)
+    expect(edits.product.safeParse({ ...product, photos: [] }).success).toBe(false)
+    expect(edits.product.safeParse({ ...product, state: 'draft', photos: [] }).success).toBe(true)
   })
   it('reports payments by collection day and net fees', () => {
     const d = {

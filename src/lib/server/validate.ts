@@ -106,6 +106,17 @@ const product = z
     featured: bool,
     categories: z.array(slug).min(1),
     photos: z.array(z.object({ src: image.refine(Boolean), alt: str })).max(8),
+    photoCredits: z
+      .array(
+        z.object({
+          src: image.refine(Boolean),
+          author: str,
+          commonsFile: str,
+          license: z.enum(['by', 'by-sa']),
+        }),
+      )
+      .max(8)
+      .optional(),
     packs: z
       .array(
         z.object({
