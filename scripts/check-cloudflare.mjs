@@ -118,10 +118,20 @@ try {
   if (!remote) {
     await check('/api/payments/webhook', 403, {})
     await check('/product/rohu')
-    await check('/api/admin/password', 200, { email: owner.email, password: owner.password })
-    await check('/api/admin/totp', 200, { code: new TOTP({ secret: owner.secret }).generate() })
+    const login = { email: owner.email, password: owner.password }
+    await check('/api/admin/password', 403, { ...login, password: 'invalid-fixture' })
+    const challenge = await check('/api/admin/password', 200, login)
+    assert.equal((await challenge.json()).data.secret, '')
+    await check('/api/admin/dashboard', 403, {})
+    const code = new TOTP({ secret: owner.secret }).generate()
+    await check('/api/admin/totp', 200, { code })
     await check('/admin', 200)
     await check('/api/admin/dashboard', 200, {})
+    await check('/api/admin/logout', 200, {})
+    await check('/api/admin/dashboard', 403, {})
+    await check('/api/admin/password', 200, login)
+    await check('/api/admin/totp', 403, { code })
+    await check('/admin', 303)
   }
   browser = await chromium.launch()
   const page = await browser.newPage({ ignoreHTTPSErrors: !remote })
